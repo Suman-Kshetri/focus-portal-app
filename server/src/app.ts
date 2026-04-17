@@ -1,5 +1,5 @@
-import app from "../server.js";
-import connectToDB from "./db/data-source.js";
+import app from "./server.js";
+import connectToDB from "./db/connection.js";
 import config from "./config/index.js";
 
 connectToDB()

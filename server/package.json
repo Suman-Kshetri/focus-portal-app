@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-  "start": "node dist/app/app.js",
+  "start": "node dist/app.js",
   "dev": "nodemon",
   "build": "rimraf dist && tsc",
   "build:dev": "pnpm build && pnpm start"
