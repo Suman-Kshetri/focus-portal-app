@@ -1,6 +1,6 @@
 import app from "./server.js";
 import connectToDB from "./db/connection.js";
-import config from "./config/index.js";
+import config from "./config/env.js";
 
 connectToDB()
   .then(async () => {
