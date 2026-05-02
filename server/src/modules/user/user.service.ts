@@ -1,6 +1,7 @@
 import { ApiError } from "../../common/errors/api-error.js";
 import { userRepository } from "./user.repository.js";
 import { publicProfileDto } from "./dto/user-response.dto.js";
+import type { ClerkUserData } from "./types/clerkData.types.js";
 
 export const userService = {
   async getPublicProfile(username: string) {
@@ -17,4 +18,16 @@ export const userService = {
     if (!updatedUser) throw new ApiError(404, "User not found");
     return publicProfileDto(updatedUser);
   },
+  
+  async createUser(userData: ClerkUserData) {
+    const user = await userRepository.create(userData);
+    return publicProfileDto(user);
+  },
+
+  async getUserProfile(clerkId: string) {
+    const user = await userRepository.findByClerkId(clerkId);
+    if (!user) throw new ApiError(404, "User not found");
+    return publicProfileDto(user);
+  },
+  
 };
