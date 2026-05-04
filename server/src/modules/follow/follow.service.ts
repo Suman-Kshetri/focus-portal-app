@@ -1,16 +1,101 @@
 import { ApiError } from "../../common/errors/api-error.js";
-import { userService } from "../user/user.service.js"
+import { userRepository } from "../user/user.repository.js";
+import { userService } from "../user/user.service.js";
+import { followRepository, type FollowRow } from "./follow.repository.js";
+import type { ListQuery } from "./follow.validaton.js";
+import { UserProfileResponseDto } from "../user/dto/user-response.dto.js";
+
+const toPage = (rows: FollowRow[], limit: number) => {
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const last = page[page.length - 1];
+
+  return {
+    // deleted accounts (user === null) are skipped
+    items: page.flatMap((row) =>
+      row.user
+        ? [
+            UserProfileResponseDto(
+              row.user as Parameters<typeof UserProfileResponseDto>[0],
+            ),
+          ]
+        : [],
+    ),
+    nextCursor: hasMore && last ? String(last.followId) : null,
+  };
+};
 
 export const followService = {
-    async follow(clerkId: string, targetUsername: string) {
-        const [ me, targetUser] = await Promise.all([
-            userService.getUserProfile(clerkId),
-            userService.getPublicProfile(targetUsername)
-        ]);
-        if(me._id.equals(targetUser._id)) {
-            throw new ApiError(400, "You cannot follow yourself");
-        }
-
-        const created = await followRepository.createFollow(me.id, targetUser.id);
+  async follow(clerkId: string, targetUsername: string) {
+    const [me, targetUser] = await Promise.all([
+      userRepository.findByClerkId(clerkId),
+      userRepository.findByUsername(targetUsername),
+    ]);
+    if (!me || !targetUser) {
+      throw new ApiError(404, "User not found");
     }
-}
+    if (me._id.equals(targetUser._id)) {
+      throw new ApiError(400, "You cannot follow yourself");
+    }
+
+    const created = await followRepository.create(me._id, targetUser._id);
+
+    if (created) {
+      await userService.adjustFollowersCounts(me._id, targetUser._id, 1);
+      // TODO: notification hoook
+    }
+    return { following: true };
+  },
+
+  async unfollow(clerkId: string, targetUsername: string) {
+    const [me, targetUser] = await Promise.all([
+      userRepository.findByClerkId(clerkId),
+      userRepository.findByUsername(targetUsername),
+    ]);
+
+    if (!me || !targetUser) {
+      throw new ApiError(404, "Users not found");
+    }
+
+    const removed = await followRepository.remove(me._id, targetUser._id);
+    if (removed) {
+      await userService.adjustFollowersCounts(me._id, targetUser._id, -1);
+      // TODO: notification hook
+    }
+    return { following: false };
+  },
+
+  async getFollowStatus(clerkId: string, targetUsername: string) {
+    const [me, targetUser] = await Promise.all([
+      userRepository.findByClerkId(clerkId),
+      userRepository.findByUsername(targetUsername),
+    ]);
+
+    if (!me || !targetUser) {
+      throw new ApiError(404, "Users not found");
+    }
+    return { following: await followRepository.exists(me._id, targetUser._id) };
+  },
+
+  async getFollowers(username: string, { limit, cursor }: ListQuery) {
+    const user = await userRepository.findByUsername(username);
+    if (!user) {
+      throw new ApiError(404, "User not found");
+    }
+    return toPage(
+      await followRepository.findFollowers(user._id, limit, cursor),
+      limit,
+    );
+  },
+
+  async getFollowing(username: string, { limit, cursor }: ListQuery) {
+    const user = await userRepository.findByUsername(username);
+    if (!user) {
+      throw new ApiError(404, "User not found");
+    }
+    return toPage(
+      await followRepository.findFollowing(user._id, limit, cursor),
+      limit,
+    );
+  },
+};

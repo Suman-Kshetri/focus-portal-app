@@ -1,15 +1,26 @@
-import app from "./server.js";
-import connectToDB from "./db/connection.js";
-import config from "./config/env.js";
+import express from "express";
+import cors from "cors";
+import { clerkMiddleware } from "@clerk/express";
+import {
+  errorHandler,
+  notFoundHandler,
+} from "./common/middlewares/error-handler.js";
+import routes from "./routes.js";
 
-connectToDB()
-  .then(async () => {
-    app.listen(config.port, () => {
-      console.log(`Server is running on port ${config.port}`);
-    });
-  })
-  .catch((err) => {
-    console.log('Failed to connect to the database', err);
-    console.log('Exiting the application...');
-    process.exit(1);
-  });
+const app: express.Application = express();
+
+app.use(cors());
+app.use(express.json());
+
+app.use(clerkMiddleware());
+
+// app.get('/', (req, res) => {
+//   res.send('Hello, World!');
+// });
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+app.use("/api", routes);
+
+export default app;
