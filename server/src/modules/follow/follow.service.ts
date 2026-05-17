@@ -4,6 +4,7 @@ import { userService } from "../user/user.service.js";
 import { followRepository, type FollowRow } from "./follow.repository.js";
 import type { ListQuery } from "./follow.validaton.js";
 import { UserProfileResponseDto } from "../user/dto/user-response.dto.js";
+import { notificationService } from "../notification/notification.service.js";
 
 const toPage = (rows: FollowRow[], limit: number) => {
   const hasMore = rows.length > limit;
@@ -42,7 +43,7 @@ export const followService = {
 
     if (created) {
       await userService.adjustFollowersCounts(me._id, targetUser._id, 1);
-      // TODO: notification hoook
+      await notificationService.notifyFollow(me._id, targetUser._id);
     }
     return { following: true };
   },
@@ -60,7 +61,7 @@ export const followService = {
     const removed = await followRepository.remove(me._id, targetUser._id);
     if (removed) {
       await userService.adjustFollowersCounts(me._id, targetUser._id, -1);
-      // TODO: notification hook
+      await notificationService.removeFollow(me._id, targetUser._id);
     }
     return { following: false };
   },
