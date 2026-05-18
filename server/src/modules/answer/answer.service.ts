@@ -1,0 +1,142 @@
+import type { QueryFilter } from "mongoose";
+import type { AnswerSchemaTypes } from "./answer.model.js";
+import { toAnswerDTO } from "../queston/dto/question.presenter.js";
+import { answerRepository } from "./answer.repository.js";
+import { questionRepository } from "../queston/question.repository.js";
+import { voteRepository } from "../vote/vote.repository.js";
+import type { AnswerDTO, AnswerRecord, PageResult, Viewer } from "../../types/question.types.js";
+import { ApiError } from "../../common/errors/api-error.js";
+import { decodeKeyset, encodeKeyset, keysetFilter } from "../../utils/cursor.js";
+import type { ListAnswersQuery } from "../queston/question.validator.js";
+
+const questionNotFound = () => new ApiError(404, "Question not found");
+const answerNotFound = () => new ApiError(404, "Answer not found");
+
+const toDTOs = async (
+  viewer: Viewer,
+  records: AnswerRecord[],
+  acceptedAnswerId: string | null,
+): Promise<AnswerDTO[]> => {
+  const votes = await voteRepository.findForTargets(
+    viewer.id,
+    "Answer",
+    records.map((record) => record._id.toString()),
+  );
+  return records.map((record) =>
+    toAnswerDTO(record, acceptedAnswerId, votes.get(record._id.toString()) ?? 0),
+  );
+};
+
+export const answerService = {
+  async create(viewer: Viewer, questionId: string, body: string): Promise<AnswerDTO> {
+    const question = await questionRepository.findMeta(questionId);
+    if (!question) throw questionNotFound();
+
+    const created = await answerRepository.create({
+      question: questionId,
+      author: viewer.id,
+      body,
+    });
+    await questionRepository.incAnswersCount(questionId, 1);
+
+    const record = await answerRepository.findRecordById(created._id.toString());
+    if (!record) throw answerNotFound();
+    const [dto] = await toDTOs(viewer, [record], question.acceptedAnswer?.toString() ?? null);
+    return dto as AnswerDTO;
+  },
+
+  /**
+   * Accepted answer first (page 1 only), then the rest by votes desc / oldest first.
+   * The accepted one is excluded from the keyset query so it never repeats on later pages.
+   */
+  async list(
+    viewer: Viewer,
+    questionId: string,
+    query: ListAnswersQuery,
+  ): Promise<PageResult<AnswerDTO>> {
+    const question = await questionRepository.findMeta(questionId);
+    if (!question) throw questionNotFound();
+    const acceptedId = question.acceptedAnswer?.toString() ?? null;
+
+    const filter: QueryFilter<AnswerSchemaTypes> = { question: questionId };
+    if (acceptedId) filter._id = { $ne: acceptedId };
+    if (query.cursor) {
+      filter.$and = [keysetFilter("votesScore", decodeKeyset(query.cursor, "number"), "asc")];
+    }
+
+    const rows = await answerRepository.findRecords(filter, query.limit + 1);
+    const hasMore = rows.length > query.limit;
+    const page = hasMore ? rows.slice(0, query.limit) : rows;
+
+    if (!query.cursor && acceptedId) {
+      const accepted = await answerRepository.findRecordById(acceptedId);
+      if (accepted) page.unshift(accepted);
+    }
+
+    const last = page[page.length - 1];
+    return {
+      items: await toDTOs(viewer, page, acceptedId),
+      nextCursor: hasMore && last ? encodeKeyset(last.votesScore, last._id) : null,
+    };
+  },
+
+  async update(viewer: Viewer, answerId: string, body: string): Promise<AnswerDTO> {
+    const answer = await answerRepository.findDocById(answerId);
+    if (!answer) throw answerNotFound();
+    if (answer.author.toString() !== viewer.id) {
+      throw new ApiError(403, "You can only edit your own answers");
+    }
+    answer.body = body;
+    await answer.save();
+
+    const [record, question] = await Promise.all([
+      answerRepository.findRecordById(answerId),
+      questionRepository.findMeta(answer.question.toString()),
+    ]);
+    if (!record) throw answerNotFound();
+    const [dto] = await toDTOs(viewer, [record], question?.acceptedAnswer?.toString() ?? null);
+    return dto as AnswerDTO;
+  },
+
+  async remove(viewer: Viewer, answerId: string): Promise<void> {
+    const answer = await answerRepository.findDocById(answerId);
+    if (!answer) throw answerNotFound();
+    if (answer.author.toString() !== viewer.id && viewer.role !== "admin") {
+      throw new ApiError(403, "You can only delete your own answers");
+    }
+
+    const questionId = answer.question.toString();
+    await answerRepository.deleteById(answerId);
+    await Promise.all([
+      questionRepository.incAnswersCount(questionId, -1),
+      questionRepository.clearAcceptedIf(questionId, answerId),
+      voteRepository.deleteForTargets("Answer", [answerId]),
+    ]);
+  },
+
+  /** Only the question's author may accept; accepting another answer replaces the previous one. */
+  async accept(viewer: Viewer, questionId: string, answerId: string): Promise<string> {
+    const question = await questionRepository.findMeta(questionId);
+    if (!question) throw questionNotFound();
+    if (question.author.toString() !== viewer.id) {
+      throw new ApiError(403, "Only the question author can accept an answer");
+    }
+
+    const answer = await answerRepository.findMeta(answerId);
+    if (!answer || answer.question.toString() !== questionId) {
+      throw new ApiError(404, "Answer not found for this question");
+    }
+
+    await questionRepository.setAcceptedAnswer(questionId, answerId);
+    return answerId;
+  },
+
+  async unaccept(viewer: Viewer, questionId: string): Promise<void> {
+    const question = await questionRepository.findMeta(questionId);
+    if (!question) throw questionNotFound();
+    if (question.author.toString() !== viewer.id) {
+      throw new ApiError(403, "Only the question author can change the accepted answer");
+    }
+    await questionRepository.setAcceptedAnswer(questionId, null);
+  },
+};
