@@ -1,5 +1,5 @@
-import type { Types } from 'mongoose';
-import type { UserSchemaTypes } from '../user.model.js';
+import type { Types } from "mongoose";
+import type { UserSchemaTypes } from "../user.model.js";
 
 export const UserProfileResponseDto = (user: UserSchemaTypes & { _id: Types.ObjectId }) => ({
   id: String(user._id),

@@ -11,6 +11,7 @@ const userSchema = new Schema(
     bannerImage: { type: String, default: "" },
     bio: { type: String, default: "", maxLength: 150 },
     location: { type: String, default: "" },
+    role: { type: String, enum: ["user", "admin"], default: "user" },
     followersCount: { type: Number, default: 0, min: 0 },
     followingCount: { type: Number, default: 0, min: 0 },
   },

@@ -1,10 +1,5 @@
 import express from "express";
-import {
-  getCurrentUser,
-  getUserProfile,
-  syncUser,
-  updateUserProfile,
-} from "./user.controller.js";
+import { getCurrentUser, getUserProfile, syncUser, updateUserProfile } from "./user.controller.js";
 import { authenticate } from "../../common/middlewares/authenticate.js";
 
 const userRouter: express.Router = express.Router();

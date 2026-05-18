@@ -1,19 +1,19 @@
-import dotenv from 'dotenv';
-import { z } from 'zod';
+import dotenv from "dotenv";
+import { z } from "zod";
 
 dotenv.config();
 
 export const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   PORT: z.coerce.number().positive().default(8000),
 
   MONGODB_URI: z.string().url(),
-  MONGODB_DB_NAME: z.string().default('focusportal'),
+  MONGODB_DB_NAME: z.string().default("focusportal"),
 
   CLERK_PUBLISHABLE_KEY: z.string().min(1),
   CLERK_SECRET_KEY: z.string().min(1),
 
-  ARCJET_ENV: z.enum(['development', 'production']).default('development'),
+  ARCJET_ENV: z.enum(["development", "production"]).default("development"),
   ARCJET_KEY: z.string().min(1),
 
   CLOUDINARY_CLOUD_NAME: z.string().min(1),

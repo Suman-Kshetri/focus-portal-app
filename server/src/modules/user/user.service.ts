@@ -12,14 +12,11 @@ export const userService = {
   },
 
   async updateUser(clerkId: string, updateData: Record<string, any>) {
-    const updatedUser = await userRepository.findOneAndUpdate(
-      clerkId,
-      updateData,
-    );
+    const updatedUser = await userRepository.findOneAndUpdate(clerkId, updateData);
     if (!updatedUser) throw new ApiError(404, "User not found");
     return UserProfileResponseDto(updatedUser);
   },
-  
+
   async createUser(userData: ClerkUserData) {
     const user = await userRepository.create(userData);
     return UserProfileResponseDto(user);
@@ -36,11 +33,10 @@ export const userService = {
     followingId: Types.ObjectId,
     delta: 1 | -1,
   ) {
-    await userRepository.adjustFollowersCounts(
-      followerId,
-      followingId,
-      delta,
-    );
+    await userRepository.adjustFollowersCounts(followerId, followingId, delta);
   },
-  
+  async findByClerkId(clerkId: string) {
+    const user = await userRepository.findByClerkId(clerkId);
+    return user ? UserProfileResponseDto(user) : null;
+  },
 };

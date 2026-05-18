@@ -1,10 +1,7 @@
 import express from "express";
 import cors from "cors";
 import { clerkMiddleware } from "@clerk/express";
-import {
-  errorHandler,
-  notFoundHandler,
-} from "./common/middlewares/error-handler.js";
+import { errorHandler, notFoundHandler } from "./common/middlewares/error-handler.js";
 import routes from "./routes.js";
 
 const app: express.Application = express();
