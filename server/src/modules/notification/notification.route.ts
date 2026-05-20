@@ -6,7 +6,6 @@ export const notificationRouter: express.Router = Router();
 
 notificationRouter.use(authenticate);
 
-
 notificationRouter.get("/", noc.list);
 notificationRouter.get("/unread-count", noc.unreadCount);
 notificationRouter.patch("/read-all", noc.markAllRead);

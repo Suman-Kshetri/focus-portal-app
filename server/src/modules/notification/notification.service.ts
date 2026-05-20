@@ -1,10 +1,7 @@
 import type { Types } from "mongoose";
 import { ApiError } from "../../common/errors/api-error.js";
 import { userRepository } from "../user/user.repository.js";
-import {
-  notificationRepository,
-  type NotificationKey,
-} from "./notification.repository.js";
+import { notificationRepository, type NotificationKey } from "./notification.repository.js";
 import { NotificationResponseDto } from "./dto/notification-response.dto.js";
 import type { ListQuery } from "./notification.validation.js";
 
@@ -35,17 +32,11 @@ const retract = async (key: NotificationKey) => {
 };
 
 export const notificationService = {
-  notifyFollow: (from: ObjectId, to: ObjectId) =>
-    emit({ from, to, type: "follow" }),
-  removeFollow: (from: ObjectId, to: ObjectId) =>
-    retract({ from, to, type: "follow" }),
+  notifyFollow: (from: ObjectId, to: ObjectId) => emit({ from, to, type: "follow" }),
+  removeFollow: (from: ObjectId, to: ObjectId) => retract({ from, to, type: "follow" }),
 
-  notifyAnswer: (params: {
-    from: ObjectId;
-    to: ObjectId;
-    question: ObjectId;
-    answer: ObjectId;
-  }) => emit({ ...params, type: "answer" }),
+  notifyAnswer: (params: { from: ObjectId; to: ObjectId; question: ObjectId; answer: ObjectId }) =>
+    emit({ ...params, type: "answer" }),
 
   notifyComment: (params: {
     from: ObjectId;
@@ -56,19 +47,11 @@ export const notificationService = {
   }) => emit({ ...params, type: "comment" }),
 
   // Upvotes only. `answer` is omitted when the vote targets the question itself
-  notifyVote: (params: {
-    from: ObjectId;
-    to: ObjectId;
-    question: ObjectId;
-    answer?: ObjectId;
-  }) => emit({ ...params, type: "vote" }),
+  notifyVote: (params: { from: ObjectId; to: ObjectId; question: ObjectId; answer?: ObjectId }) =>
+    emit({ ...params, type: "vote" }),
 
-  removeVote: (params: {
-    from: ObjectId;
-    to: ObjectId;
-    question: ObjectId;
-    answer?: ObjectId;
-  }) => retract({ ...params, type: "vote" }),
+  removeVote: (params: { from: ObjectId; to: ObjectId; question: ObjectId; answer?: ObjectId }) =>
+    retract({ ...params, type: "vote" }),
 
   notifyAcceptedAnswer: (params: {
     from: ObjectId;
@@ -85,10 +68,7 @@ export const notificationService = {
   }) => retract({ ...params, type: "accepted_answer" }),
 
   // Cascade on content deletion
-  async removeForContent(
-    field: "question" | "answer" | "comment",
-    contentId: ObjectId,
-  ) {
+  async removeForContent(field: "question" | "answer" | "comment", contentId: ObjectId) {
     try {
       await notificationRepository.removeByRef(field, contentId);
     } catch (error) {
@@ -99,11 +79,7 @@ export const notificationService = {
   // ---- Route-facing ----
   async list(clerkId: string, { limit, cursor }: ListQuery) {
     const currentUser = await getCurrentUser(clerkId);
-    const rows = await notificationRepository.findByTo(
-      currentUser._id,
-      limit,
-      cursor,
-    );
+    const rows = await notificationRepository.findByTo(currentUser._id, limit, cursor);
 
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
@@ -114,12 +90,10 @@ export const notificationService = {
       items: page
         .filter(
           (notification) =>
-            notification.from &&
-            (notification.type === "follow" || notification.question),
+            notification.from && (notification.type === "follow" || notification.question),
         )
         .map((notification) => NotificationResponseDto(notification as never)),
-      nextCursor:
-        hasMore && lastNotification ? String(lastNotification._id) : null,
+      nextCursor: hasMore && lastNotification ? String(lastNotification._id) : null,
     };
   },
 
@@ -130,10 +104,7 @@ export const notificationService = {
 
   async markRead(clerkId: string, notificationId: string) {
     const currentUser = await getCurrentUser(clerkId);
-    const updated = await notificationRepository.markRead(
-      notificationId,
-      currentUser._id,
-    );
+    const updated = await notificationRepository.markRead(notificationId, currentUser._id);
     if (!updated) throw new ApiError(404, "Notification not found");
     return { isRead: true };
   },
@@ -147,10 +118,7 @@ export const notificationService = {
 
   async remove(clerkId: string, notificationId: string) {
     const currentUser = await getCurrentUser(clerkId);
-    const removed = await notificationRepository.removeById(
-      notificationId,
-      currentUser._id,
-    );
+    const removed = await notificationRepository.removeById(notificationId, currentUser._id);
     if (!removed) throw new ApiError(404, "Notification not found");
   },
 };

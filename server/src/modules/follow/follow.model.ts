@@ -1,12 +1,12 @@
-import type { InferSchemaType } from 'mongoose';
-import { Schema, model } from 'mongoose';
+import type { InferSchemaType } from "mongoose";
+import { Schema, model } from "mongoose";
 
 const followSchema = new Schema(
   {
-    follower: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    following: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    follower: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    following: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 // A user can follow another user only once
@@ -17,4 +17,4 @@ followSchema.index({ following: 1, _id: -1 });
 followSchema.index({ follower: 1, _id: -1 });
 
 export type FollowSchemaType = InferSchemaType<typeof followSchema>;
-export const Follow = model('Follow', followSchema);
+export const Follow = model("Follow", followSchema);

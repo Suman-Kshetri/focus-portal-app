@@ -34,12 +34,7 @@ notificationSchema.index(
   { unique: true },
 );
 // Auto-delete after 90 days
-notificationSchema.index(
-  { createdAt: 1 },
-  { expireAfterSeconds: 60 * 60 * 24 * 90 },
-);
+notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90 });
 
-export type NotificationSchemaTypes = InferSchemaType<
-  typeof notificationSchema
->;
+export type NotificationSchemaTypes = InferSchemaType<typeof notificationSchema>;
 export const Notification = model("Notification", notificationSchema);

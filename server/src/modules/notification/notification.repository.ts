@@ -69,10 +69,7 @@ export const notificationRepository = {
   },
 
   async markAllRead(to: Types.ObjectId) {
-    const res = await Notification.updateMany(
-      { to, isRead: false },
-      { $set: { isRead: true } },
-    );
+    const res = await Notification.updateMany({ to, isRead: false }, { $set: { isRead: true } });
     return res.modifiedCount;
   },
 

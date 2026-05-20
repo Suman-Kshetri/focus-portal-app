@@ -15,11 +15,7 @@ const toPage = (rows: FollowRow[], limit: number) => {
     // deleted accounts (user === null) are skipped
     items: page.flatMap((row) =>
       row.user
-        ? [
-            UserProfileResponseDto(
-              row.user as Parameters<typeof UserProfileResponseDto>[0],
-            ),
-          ]
+        ? [UserProfileResponseDto(row.user as Parameters<typeof UserProfileResponseDto>[0])]
         : [],
     ),
     nextCursor: hasMore && last ? String(last.followId) : null,
@@ -83,10 +79,7 @@ export const followService = {
     if (!user) {
       throw new ApiError(404, "User not found");
     }
-    return toPage(
-      await followRepository.findFollowers(user._id, limit, cursor),
-      limit,
-    );
+    return toPage(await followRepository.findFollowers(user._id, limit, cursor), limit);
   },
 
   async getFollowing(username: string, { limit, cursor }: ListQuery) {
@@ -94,9 +87,6 @@ export const followService = {
     if (!user) {
       throw new ApiError(404, "User not found");
     }
-    return toPage(
-      await followRepository.findFollowing(user._id, limit, cursor),
-      limit,
-    );
+    return toPage(await followRepository.findFollowing(user._id, limit, cursor), limit);
   },
 };
