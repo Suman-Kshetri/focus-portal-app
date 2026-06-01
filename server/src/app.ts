@@ -12,13 +12,13 @@ app.use(express.json());
 
 app.use(clerkMiddleware());
 app.use(arcjetProtect);
-// app.get('/', (req, res) => {
-//   res.send('Hello, World!');
-// });
+app.get('/', (req, res) => {
+  res.send('Hello, World!');
+});
+app.use("/api", routes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-app.use("/api", routes);
 
 export default app;
