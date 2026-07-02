@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Focus Portal",
+    "slug": "focus-portal",
+    "scheme": "focusportal",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "userInterfaceStyle": "automatic",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#f6f7f9",
+          "dark": { "image": "./assets/images/splash-icon.png", "backgroundColor": "#121111" }
+        }
+      ]
+    ],
+    "android": {
+      "adaptiveIcon": { "foregroundImage": "./assets/images/adaptive-icon.png", "backgroundColor": "#0B0D12" }
+    }
+  }
+}
