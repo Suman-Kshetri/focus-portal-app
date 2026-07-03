@@ -1,12 +1,11 @@
-import { Redirect, Stack } from 'expo-router';
 import { useAuth } from '@clerk/expo';
+import { Redirect, Stack } from 'expo-router';
 
-/** Signed-out screens. Signed-in users are sent straight to the app. */
 export default function AuthLayout() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isSignedIn, isLoaded } = useAuth();
 
   if (!isLoaded) return null;
-  if (isSignedIn) return <Redirect href="/home" />;
+  if (isSignedIn) return <Redirect href="/" />;
 
-  return <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />;
+  return <Stack screenOptions={{ headerShown: false }} />;
 }

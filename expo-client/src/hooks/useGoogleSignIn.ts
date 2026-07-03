@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
 import { isClerkAPIResponseError, useSSO } from '@clerk/expo';
+
+WebBrowser.maybeCompleteAuthSession();
 
 /** Android: pre-load the browser so the Google sheet opens faster. */
 function useWarmUpBrowser() {
@@ -43,10 +46,11 @@ export function useGoogleSignIn() {
     setLoading(true);
     setError(null);
     try {
-      // Omit redirectUrl so Clerk uses its default `<scheme>://sso-callback`.
-      // That exact URL must be allowlisted in the Clerk dashboard.
-      const { createdSessionId, setActive, authSessionResult } =
-        await startSSOFlowRef.current({ strategy: 'oauth_google' });
+      const { createdSessionId, setActive, authSessionResult } = await startSSOFlowRef.current({
+        strategy: 'oauth_google',
+        // Must match the allowlisted redirect in Clerk: focusportal://sso-callback
+        redirectUrl: Linking.createURL('sso-callback', { scheme: 'focusportal' }),
+      });
 
       if (createdSessionId && setActive) {
         await setActive({ session: createdSessionId });

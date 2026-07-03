@@ -11,6 +11,7 @@
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.dreamer.focusportal",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#0B0D12"
@@ -18,9 +19,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "web": {
-        "bundler": "metro"
-      },
+      "bundler": "metro",
       "output": "server",
       "favicon": "./assets/images/favicon.png"
     },
