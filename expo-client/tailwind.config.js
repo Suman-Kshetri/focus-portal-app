@@ -1,26 +1,39 @@
+const { hairlineWidth } = require('nativewind/theme');
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  darkMode: 'class',
   content: ['./src/**/*.{js,jsx,ts,tsx}'],
   presets: [require('nativewind/preset')],
-  // 'class' lets the in-app toggle force light/dark; it still follows the phone setting by default
-  darkMode: 'class',
   theme: {
     extend: {
       colors: {
-        brand: { DEFAULT: '#0a6ee8', soft: '#2f8bff', light: '#8fd0ff', glow: '#3d9bff' },
-        beige: '#d1d7c1',
-        ink: '#121111', // dark background / light-mode text
-        surface: '#1e1e1e', // dark cards
-        paper: '#f6f7f9', // light background
-        hero: '#41c3d6', // welcome hero background (matches the teal photo)
+        border: 'hsl(var(--border))',
+        input: 'hsl(var(--input))',
+        ring: 'hsl(var(--ring))',
+        background: 'hsl(var(--background))',
+        foreground: 'hsl(var(--foreground))',
+        primary: { DEFAULT: 'hsl(var(--primary))', foreground: 'hsl(var(--primary-foreground))' },
+        secondary: {
+          DEFAULT: 'hsl(var(--secondary))',
+          foreground: 'hsl(var(--secondary-foreground))',
+        },
+        destructive: {
+          DEFAULT: 'hsl(var(--destructive))',
+          foreground: 'hsl(var(--destructive-foreground))',
+        },
+        muted: { DEFAULT: 'hsl(var(--muted))', foreground: 'hsl(var(--muted-foreground))' },
+        accent: { DEFAULT: 'hsl(var(--accent))', foreground: 'hsl(var(--accent-foreground))' },
+        popover: { DEFAULT: 'hsl(var(--popover))', foreground: 'hsl(var(--popover-foreground))' },
+        card: { DEFAULT: 'hsl(var(--card))', foreground: 'hsl(var(--card-foreground))' },
       },
-      fontFamily: {
-        gothic: ['Outfit_400Regular'],
-        'gothic-bold': ['Outfit_700Bold'],
-        mulish: ['Mulish_500Medium'],
-        'mulish-bold': ['Mulish_700Bold'],
+      borderRadius: {
+        lg: 'var(--radius)',
+        md: 'var(--radius)',
+        sm: 'var(--radius)',
       },
+      borderWidth: { hairline: hairlineWidth() },
     },
   },
-  plugins: [],
+  plugins: [require('tailwindcss-animate')],
 };
