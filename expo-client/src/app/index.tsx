@@ -19,11 +19,14 @@ export default function LaunchScreen() {
 
   return (
     <View className="flex-1 items-center justify-center">
-      <Image source={require('../../assets/images/focus-portal-logo.png')} className="h-[150px] w-[150px]" resizeMode="contain" />
+      <Image
+        source={require('../../assets/images/focus-portal-logo.png')}
+        className="h-[150px] w-[150px]"
+        resizeMode="contain"
+      />
       <Text className="mt-3 font-gothic-bold text-[32px] tracking-wide text-ink dark:text-white">
         Focus <Text className="text-brand dark:text-brand-light">Portal</Text>
       </Text>
-      <Text className="mt-1.5 font-gothic text-sm tracking-widest text-neutral-500 dark:text-neutral-400">Enter the zone.</Text>
     </View>
   );
 }

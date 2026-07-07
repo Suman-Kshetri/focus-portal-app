@@ -1,45 +1,71 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
-import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
-import { useSSO } from '@clerk/expo';
-
-// Lets the in-app browser close itself when it returns to the app
-WebBrowser.maybeCompleteAuthSession();
+import { isClerkAPIResponseError, useSSO } from '@clerk/expo';
 
 /** Android: pre-load the browser so the Google sheet opens faster. */
 function useWarmUpBrowser() {
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-    void WebBrowser.warmUpAsync();
+    WebBrowser.warmUpAsync().catch(() => {});
     return () => {
-      void WebBrowser.coolDownAsync();
+      WebBrowser.coolDownAsync().catch(() => {});
     };
   }, []);
+}
+
+/** Prefer Clerk's own error detail over the generic "Request failed with status …". */
+function getErrorMessage(e: unknown): string {
+  if (isClerkAPIResponseError(e)) {
+    const first = e.errors[0];
+    if (first) return first.longMessage ?? first.message;
+  }
+  return e instanceof Error ? e.message : 'Google sign-in failed. Please try again.';
 }
 
 export function useGoogleSignIn() {
   useWarmUpBrowser();
   const { startSSOFlow } = useSSO();
+
+  // useSSO returns a new startSSOFlow each render; keep the latest in a ref so
+  // `signIn` keeps a stable identity and callbacks depending on it don't re-run.
+  const startSSOFlowRef = useRef(startSSOFlow);
+  startSSOFlowRef.current = startSSOFlow;
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
 
   const signIn = useCallback(async () => {
+    // Guard against double-taps before React has re-rendered the disabled button.
+    if (inFlight.current) return;
+    inFlight.current = true;
     setLoading(true);
     setError(null);
     try {
-      const { createdSessionId, setActive } = await startSSOFlow({
-        strategy: 'oauth_google',
-        redirectUrl: AuthSession.makeRedirectUri(),
-      });
-      // createdSessionId is null when the user closes the Google sheet; nothing to do then
-      if (createdSessionId && setActive) await setActive({ session: createdSessionId });
+      // Omit redirectUrl so Clerk uses its default `<scheme>://sso-callback`.
+      // That exact URL must be allowlisted in the Clerk dashboard.
+      const { createdSessionId, setActive, authSessionResult } =
+        await startSSOFlowRef.current({ strategy: 'oauth_google' });
+
+      if (createdSessionId && setActive) {
+        await setActive({ session: createdSessionId });
+      } else if (!authSessionResult) {
+        // Clerk wasn't ready yet, or the flow couldn't start.
+        setError('Sign-in is still loading. Please try again.');
+      } else if (authSessionResult.type === 'success') {
+        // User finished Google, but Clerk didn't produce an activatable session
+        // (e.g. extra verification is required in the Clerk dashboard).
+        setError('Google sign-in could not be completed. Please try again.');
+      }
+      // Otherwise the user closed/dismissed the sheet: nothing to do.
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Google sign-in failed. Please try again.');
+      setError(getErrorMessage(e));
     } finally {
+      inFlight.current = false;
       setLoading(false);
     }
-  }, [startSSOFlow]);
+  }, []);
 
   return { signIn, loading, error };
 }
