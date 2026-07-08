@@ -1,20 +1,13 @@
-import { Pressable } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useTheme } from '../theme';
+import { ArrowLeft } from 'lucide-react-native';
+import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 
-export default function BackButton() {
+export function BackButton() {
   const router = useRouter();
-  const theme = useTheme();
-
   return (
-    <Pressable
-      accessibilityLabel="Go back"
-      hitSlop={14}
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/welcome'))}
-      className="self-start"
-    >
-      <Ionicons name="arrow-back" size={22} color={theme.text} />
-    </Pressable>
+    <Button variant="ghost" size="icon" onPress={() => router.back()} accessibilityLabel="Go back">
+      <Icon as={ArrowLeft} className="size-5" />
+    </Button>
   );
 }

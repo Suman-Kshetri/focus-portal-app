@@ -1,7 +1,7 @@
 import '../../global.css';
 import { useEffect } from 'react';
 import { Text, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
@@ -10,6 +10,8 @@ import { tokenCache } from '@clerk/expo/token-cache';
 import { Mulish_500Medium, Mulish_700Bold } from '@expo-google-fonts/mulish';
 import { Outfit_400Regular, Outfit_700Bold } from '@expo-google-fonts/outfit';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useColorScheme } from 'nativewind';
+import { NAV_THEME } from '@/lib/theme';
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
@@ -23,6 +25,8 @@ export default function RootLayout() {
     Outfit_400Regular,
     Outfit_700Bold,
   });
+  const { colorScheme } = useColorScheme();
+  const scheme = colorScheme === 'dark' ? 'dark' : 'light';
 
   useEffect(() => {
     if (loaded || error) SplashScreen.hideAsync();
@@ -51,17 +55,19 @@ export default function RootLayout() {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
       <SafeAreaProvider>
-        <StatusBar style="auto" />
-        {/* One background for every screen; screens themselves stay transparent */}
-        <View className="flex-1 bg-paper dark:bg-ink">
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              animation: 'fade',
-              contentStyle: { backgroundColor: 'transparent' },
-            }}
-          />
-        </View>
+        <ThemeProvider value={NAV_THEME[scheme]}>
+          <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+          {/* One background for every screen; screens themselves stay transparent */}
+          <View className="flex-1 bg-paper dark:bg-ink">
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                animation: 'fade',
+                contentStyle: { backgroundColor: 'transparent' },
+              }}
+            />
+          </View>
+        </ThemeProvider>
       </SafeAreaProvider>
     </ClerkProvider>
   );

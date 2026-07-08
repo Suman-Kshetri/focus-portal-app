@@ -1,5 +1,5 @@
 import { Pressable, Text } from 'react-native';
-import { glow } from '../theme';
+import { glow } from '../lib/theme';
 
 type Props = { title: string; onPress: () => void; disabled?: boolean };
 
