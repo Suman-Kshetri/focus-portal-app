@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { Redirect, Stack } from 'expo-router';
 import { useAuth } from '@clerk/expo';
-import { ApiError, useApi } from '../../api/client';
-import { ENDPOINTS } from '../../api/endpoints';
-import PrimaryButton from '../../components/PrimaryButton';
+import { ApiError, useApi } from '@/api/client';
+import { ENDPOINTS } from '@/api/endpoints';
+import { Button } from '@/components/ui/button';
+import { Text } from '@/components/ui/text';
+import { useThemeColors } from '@/lib/theme';
 
 type SyncState = 'syncing' | 'ready' | 'error';
 
@@ -26,6 +28,7 @@ function describe(e: unknown): string {
 export default function AppLayout() {
   const { isLoaded, isSignedIn, userId, signOut } = useAuth();
   const api = useApi();
+  const colors = useThemeColors();
   const [state, setState] = useState<SyncState>('syncing');
   const [errorMsg, setErrorMsg] = useState('');
   const syncedFor = useRef<string | null>(null);
@@ -56,8 +59,8 @@ export default function AppLayout() {
   if (state === 'syncing') {
     return (
       <View className="flex-1 items-center justify-center gap-3">
-        <ActivityIndicator size="large" color="#2f8bff" />
-        <Text className="font-gothic text-[13px] text-neutral-500 dark:text-neutral-400">
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text variant="muted" className="text-[13px]">
           Setting up your account…
         </Text>
       </View>
@@ -67,17 +70,17 @@ export default function AppLayout() {
   if (state === 'error') {
     return (
       <View className="flex-1 items-center justify-center gap-4 px-8">
-        <Text className="text-center font-gothic text-[15px] text-neutral-500 dark:text-neutral-400">
+        <Text variant="muted" className="text-center">
           Couldn't reach the server.
         </Text>
-        {!!errorMsg && (
-          <Text className="text-center font-gothic text-[13px] text-red-500 dark:text-red-400">
-            {errorMsg}
-          </Text>
-        )}
+        {!!errorMsg && <Text className="text-center text-[13px] text-destructive">{errorMsg}</Text>}
         <View className="w-full gap-3">
-          <PrimaryButton title="Retry" onPress={sync} />
-          <PrimaryButton title="Sign out" onPress={() => signOut()} />
+          <Button size="lg" onPress={sync}>
+            <Text>Retry</Text>
+          </Button>
+          <Button size="lg" variant="outline" onPress={() => signOut()}>
+            <Text>Sign out</Text>
+          </Button>
         </View>
       </View>
     );

@@ -1,4 +1,5 @@
 import { DarkTheme, DefaultTheme, type Theme } from '@react-navigation/native';
+import { useColorScheme } from 'nativewind';
 
 export const NAV_THEME: Record<'light' | 'dark', Theme> = {
   light: {
@@ -24,3 +25,27 @@ export const NAV_THEME: Record<'light' | 'dark', Theme> = {
     },
   },
 };
+
+export const COLORS = {
+  light: {
+    background: '#ffffff',
+    foreground: '#0c0a09',
+    card: '#ffffff',
+    primary: '#1d1816',
+    mutedForeground: '#7c6d67',
+    border: '#e8e4e3',
+  },
+  dark: {
+    background: '#0c0a09',
+    foreground: '#fbfaf9',
+    card: '#1d1816',
+    primary: '#e8e4e3',
+    mutedForeground: '#aba09c',
+    border: '#262322',
+  },
+} as const;
+
+export function useThemeColors() {
+  const { colorScheme } = useColorScheme();
+  return COLORS[colorScheme === 'dark' ? 'dark' : 'light'];
+}

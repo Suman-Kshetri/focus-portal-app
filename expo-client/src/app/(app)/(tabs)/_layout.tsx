@@ -1,45 +1,38 @@
-import { ComponentProps } from 'react';
 import { Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { useColorScheme } from 'nativewind';
-
-type IconName = ComponentProps<typeof Ionicons>['name'];
+import { Folder, LayoutGrid, MessagesSquare, User, type LucideIcon } from 'lucide-react-native';
+import { useThemeColors } from '@/lib/theme';
 
 // One source of truth for the tab bar; add a tab by adding a row.
-const TABS: { name: string; title: string; icon: IconName; iconActive: IconName }[] = [
-  { name: 'dashboard', title: 'Dashboard', icon: 'grid-outline', iconActive: 'grid' },
-  { name: 'files', title: 'Files', icon: 'folder-outline', iconActive: 'folder' },
-  { name: 'questions', title: 'Q&A', icon: 'chatbubbles-outline', iconActive: 'chatbubbles' },
-  { name: 'profile', title: 'Profile', icon: 'person-outline', iconActive: 'person' },
+const TABS: { name: string; title: string; icon: LucideIcon }[] = [
+  { name: 'dashboard', title: 'Dashboard', icon: LayoutGrid },
+  { name: 'files', title: 'Files', icon: Folder },
+  { name: 'questions', title: 'Q&A', icon: MessagesSquare },
+  { name: 'profile', title: 'Profile', icon: User },
 ];
 
-const ACCENT = '#6366f1';
-
 export default function TabsLayout() {
-  // Follows the NativeWind theme, so it stays in sync with your ThemeToggle.
-  const { colorScheme } = useColorScheme();
-  const dark = colorScheme === 'dark';
+  const colors = useThemeColors();
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: ACCENT,
-        tabBarInactiveTintColor: dark ? '#94a3b8' : '#64748b',
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.mutedForeground,
         tabBarStyle: {
-          backgroundColor: dark ? '#0f172a' : '#ffffff',
-          borderTopColor: dark ? '#1e293b' : '#e2e8f0',
+          backgroundColor: colors.card,
+          borderTopColor: colors.border,
         },
       }}
     >
-      {TABS.map((tab) => (
+      {TABS.map(({ name, title, icon: TabIcon }) => (
         <Tabs.Screen
-          key={tab.name}
-          name={tab.name}
+          key={name}
+          name={name}
           options={{
-            title: tab.title,
+            title,
             tabBarIcon: ({ color, size, focused }) => (
-              <Ionicons name={focused ? tab.iconActive : tab.icon} colork={color} size={size} />
+              <TabIcon color={color} size={size} strokeWidth={focused ? 2.5 : 1.75} />
             ),
           }}
         />

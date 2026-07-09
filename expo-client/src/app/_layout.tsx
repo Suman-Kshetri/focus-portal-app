@@ -1,6 +1,6 @@
 import '../../global.css';
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -10,7 +10,9 @@ import { tokenCache } from '@clerk/expo/token-cache';
 import { Mulish_500Medium, Mulish_700Bold } from '@expo-google-fonts/mulish';
 import { Outfit_400Regular, Outfit_700Bold } from '@expo-google-fonts/outfit';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { PortalHost } from '@rn-primitives/portal';
 import { useColorScheme } from 'nativewind';
+import { Text } from '@/components/ui/text';
 import { NAV_THEME } from '@/lib/theme';
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
@@ -40,11 +42,11 @@ export default function RootLayout() {
       !apiUrl && 'EXPO_PUBLIC_API_URL',
     ].filter(Boolean);
     return (
-      <View className="flex-1 items-center justify-center bg-paper px-8 dark:bg-ink">
-        <Text className="mb-2 text-center text-lg font-bold text-ink dark:text-white">
+      <View className="flex-1 items-center justify-center gap-2 bg-background px-8">
+        <Text variant="large" className="text-center">
           Missing .env values
         </Text>
-        <Text className="text-center text-neutral-500 dark:text-neutral-400">
+        <Text variant="muted" className="text-center">
           {missing.join(', ')}
           {'\n\n'}Add them to .env, then restart Metro with: pnpm expo start -c
         </Text>
@@ -58,7 +60,7 @@ export default function RootLayout() {
         <ThemeProvider value={NAV_THEME[scheme]}>
           <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
           {/* One background for every screen; screens themselves stay transparent */}
-          <View className="flex-1 bg-paper dark:bg-ink">
+          <View className="flex-1 bg-background">
             <Stack
               screenOptions={{
                 headerShown: false,
@@ -67,6 +69,7 @@ export default function RootLayout() {
               }}
             />
           </View>
+          <PortalHost />
         </ThemeProvider>
       </SafeAreaProvider>
     </ClerkProvider>

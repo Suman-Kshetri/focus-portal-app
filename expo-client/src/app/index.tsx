@@ -5,7 +5,6 @@ import { useAuth } from '@clerk/expo';
 
 const MIN_LAUNCH_MS = 1800;
 
-/** Launch screen: shows the brand, waits for Clerk to load, then routes by auth state. */
 export default function LaunchScreen() {
   const { isLoaded, isSignedIn } = useAuth();
   const [minElapsed, setMinElapsed] = useState(false);
@@ -24,8 +23,8 @@ export default function LaunchScreen() {
         className="h-[150px] w-[150px]"
         resizeMode="contain"
       />
-      <Text className="mt-3 font-gothic-bold text-[32px] tracking-wide text-ink dark:text-white">
-        Focus <Text className="text-brand dark:text-brand-light">Portal</Text>
+      <Text className="mt-3 font-gothic-bold text-[32px] tracking-wide text-foreground">
+        Focus <Text className="text-muted-foreground">Portal</Text>
       </Text>
     </View>
   );
