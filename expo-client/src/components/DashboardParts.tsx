@@ -140,7 +140,7 @@ export function DashboardSkeleton() {
         ))}
       </View>
       <View className="flex-row gap-3">
-        {[0, 1, 2].map((i) => (
+        {[0, 1].map((i) => (
           <Skeleton key={i} className="h-20 flex-1" />
         ))}
       </View>
