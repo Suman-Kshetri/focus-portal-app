@@ -14,3 +14,8 @@ export const UserProfileResponseDto = (user: UserSchemaTypes & { _id: Types.Obje
   followingCount: user.followingCount,
   createdAt: user.createdAt,
 });
+
+export const CurrentUserResponseDto = (user: UserSchemaTypes & { _id: Types.ObjectId }) => ({
+  ...UserProfileResponseDto(user),
+  role: user.role,
+});

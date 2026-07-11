@@ -2,7 +2,6 @@ import type { Types } from "mongoose";
 import { ApiError } from "../../common/errors/api-error.js";
 import { userRepository } from "./user.repository.js";
 import { UserProfileResponseDto } from "./dto/user-response.dto.js";
-import type { ClerkUserData } from "./types/clerkData.types.js";
 
 export const userService = {
   async getPublicProfile(username: string) {
@@ -11,31 +10,16 @@ export const userService = {
     return UserProfileResponseDto(user);
   },
 
-  async getUserProfile(clerkId: string) {
-    const user = await userRepository.findByClerkId(clerkId);
+  async getUserProfile(userId: string) {
+    const user = await userRepository.findById(userId);
     if (!user) throw new ApiError(404, "User not found");
     return UserProfileResponseDto(user);
   },
 
-  async findByClerkId(clerkId: string) {
-    const user = await userRepository.findByClerkId(clerkId);
-    return user ? UserProfileResponseDto(user) : null;
-  },
-
-  async updateUser(clerkId: string, updateData: Record<string, unknown>) {
-    const user = await userRepository.findOneAndUpdate(clerkId, updateData);
+  async updateUser(userId: string, updateData: Record<string, unknown>) {
+    const user = await userRepository.updateById(userId, updateData);
     if (!user) throw new ApiError(404, "User not found");
     return UserProfileResponseDto(user);
-  },
-
-  async upsertFromClerk(userData: ClerkUserData) {
-    const user = await userRepository.upsertFromClerk(userData);
-    if (!user) throw new ApiError(500, "Unable to sync user");
-    return UserProfileResponseDto(user);
-  },
-
-  async deleteByClerkId(clerkId: string) {
-    await userRepository.deleteByClerkId(clerkId);
   },
 
   async adjustFollowersCounts(

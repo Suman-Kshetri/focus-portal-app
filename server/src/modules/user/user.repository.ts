@@ -1,28 +1,39 @@
 import type { Types } from "mongoose";
-import type { ClerkUserData } from "./types/clerkData.types.js";
 import { User } from "./user.model.js";
 
+export interface NewUser {
+  googleId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  username: string;
+  profilePicture: string;
+}
+
 export const userRepository = {
+  findById: (id: string) => User.findById(id).lean(),
+
   findByUsername: (username: string) => User.findOne({ username: username.toLowerCase() }).lean(),
 
-  findByClerkId: (clerkId: string) => User.findOne({ clerkId }).lean(),
+  findByGoogleId: (googleId: string) => User.findOne({ googleId }).lean(),
 
-  findOneAndUpdate: (clerkId: string, updateData: Record<string, unknown>) =>
+  findByEmail: (email: string) => User.findOne({ email }).lean(),
+
+  create: async (data: NewUser) => (await User.create(data)).toObject(),
+
+  linkGoogleId: (id: Types.ObjectId, googleId: string) =>
     User.findOneAndUpdate(
-      { clerkId },
+      { _id: id, googleId: { $exists: false } },
+      { $set: { googleId } },
+      { returnDocument: "after" },
+    ).lean(),
+
+  updateById: (id: string, updateData: Record<string, unknown>) =>
+    User.findByIdAndUpdate(
+      id,
       { $set: updateData },
       { returnDocument: "after", runValidators: true },
     ).lean(),
-
-  upsertFromClerk: ({ clerkId, email, ...profile }: ClerkUserData) =>
-    User.findOneAndUpdate(
-      { clerkId },
-      // $setOnInsert keeps profile edits made in your app from being overwritten
-      { $set: { email }, $setOnInsert: profile },
-      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true, runValidators: true },
-    ).lean(),
-
-  deleteByClerkId: (clerkId: string) => User.deleteOne({ clerkId }),
 
   adjustFollowersCounts: async (
     followerId: Types.ObjectId,

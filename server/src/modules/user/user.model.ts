@@ -2,8 +2,9 @@ import { Schema, model, type InferSchemaType } from "mongoose";
 
 const userSchema = new Schema(
   {
-    clerkId: { type: String, required: true, unique: true },
-    email: { type: String, required: true, unique: true },
+    // sparse: accounts not yet linked to Google have no value
+    googleId: { type: String, unique: true, sparse: true },
+    email: { type: String, required: true, unique: true, lowercase: true },
     firstName: { type: String, default: "" },
     lastName: { type: String, default: "" },
     username: { type: String, required: true, unique: true },
@@ -22,6 +23,7 @@ const userSchema = new Schema(
       transform: (_doc, ret: Record<string, unknown>) => {
         ret.id = String(ret._id);
         delete ret._id;
+        delete ret.googleId;
         return ret;
       },
     },

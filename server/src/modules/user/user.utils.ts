@@ -1,2 +1,4 @@
-export const buildUsername = (email: string, clerkId: string, clerkUsername?: string | null) =>
-  (clerkUsername ?? `${email.split("@")[0]}_${clerkId.slice(-6)}`).toLowerCase();
+import { randomBytes } from "node:crypto";
+
+export const buildUsername = (email: string) =>
+  `${email.split("@")[0]}_${randomBytes(3).toString("hex")}`.toLowerCase();
