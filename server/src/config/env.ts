@@ -10,8 +10,8 @@ export const envSchema = z.object({
   MONGODB_URI: z.string().url(),
   MONGODB_DB_NAME: z.string().default("focusportal"),
 
-  CLERK_PUBLISHABLE_KEY: z.string().min(1),
-  CLERK_SECRET_KEY: z.string().min(1),
+  GOOGLE_CLIENT_ID: z.string().endsWith(".apps.googleusercontent.com"),
+  JWT_SECRET: z.string().min(32),
 
   ARCJET_ENV: z.enum(["development", "production"]).default("development"),
   ARCJET_KEY: z.string().min(1),
@@ -30,9 +30,9 @@ const config = {
   databaseName: env.MONGODB_DB_NAME,
   databaseURI: env.MONGODB_URI,
 
-  clerk: {
-    publishableKey: env.CLERK_PUBLISHABLE_KEY,
-    secretKey: env.CLERK_SECRET_KEY,
+  auth: {
+    googleClientId: env.GOOGLE_CLIENT_ID,
+    jwtSecret: env.JWT_SECRET,
   },
 
   arcjet: {
