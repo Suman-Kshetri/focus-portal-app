@@ -16,11 +16,10 @@ import {
   voteQuestion,
 } from "./question.controller.js";
 import { authenticate } from "../../common/middlewares/authenticate.js";
-import { attachViewer } from "../../common/middlewares/authorize.js";
 
 const questionRoute: express.Router = express.Router();
 
-questionRoute.use(authenticate, attachViewer);
+questionRoute.use(authenticate);
 
 questionRoute.route("/").get(listQuestions).post(uploadQuestionImages, createQuestion);
 

@@ -2,8 +2,7 @@ import type { QueryFilter, SortOrder } from "mongoose";
 import { Question, type QuestionSchemaTypes } from "./question.model.js";
 import type { QuestionRecord } from "../../types/question.types.js";
 
-const AUTHOR_FIELDS = "username fullName avatar";
-
+const AUTHOR_FIELDS = "username firstName lastName profilePicture";
 export interface NewQuestion {
   author: string;
   title: string;

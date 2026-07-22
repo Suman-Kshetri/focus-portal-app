@@ -1,17 +1,11 @@
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 import { ApiError } from "../../common/errors/api-error.js";
-import { userRepository } from "../user/user.repository.js";
 import { notificationRepository, type NotificationKey } from "./notification.repository.js";
 import { NotificationResponseDto } from "./dto/notification-response.dto.js";
 import type { ListQuery } from "./notification.validation.js";
 
 type ObjectId = Types.ObjectId;
-
-const getCurrentUser = async (clerkId: string) => {
-  const currentUser = await userRepository.findByClerkId(clerkId);
-  if (!currentUser) throw new ApiError(404, "User not found");
-  return currentUser;
-};
+const toId = (id: string) => new Types.ObjectId(id);
 
 // Emitters never throw into the caller: a failed notification must not fail the action
 const emit = async (key: NotificationKey) => {
@@ -77,9 +71,8 @@ export const notificationService = {
   },
 
   // ---- Route-facing ----
-  async list(clerkId: string, { limit, cursor }: ListQuery) {
-    const currentUser = await getCurrentUser(clerkId);
-    const rows = await notificationRepository.findByTo(currentUser._id, limit, cursor);
+  async list(userId: string, { limit, cursor }: ListQuery) {
+    const rows = await notificationRepository.findByTo(toId(userId), limit, cursor);
 
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
@@ -97,28 +90,24 @@ export const notificationService = {
     };
   },
 
-  async unreadCount(clerkId: string) {
-    const currentUser = await getCurrentUser(clerkId);
-    return { count: await notificationRepository.countUnread(currentUser._id) };
+  async unreadCount(userId: string) {
+    return { count: await notificationRepository.countUnread(toId(userId)) };
   },
 
-  async markRead(clerkId: string, notificationId: string) {
-    const currentUser = await getCurrentUser(clerkId);
-    const updated = await notificationRepository.markRead(notificationId, currentUser._id);
+  async markRead(userId: string, notificationId: string) {
+    const updated = await notificationRepository.markRead(notificationId, toId(userId));
     if (!updated) throw new ApiError(404, "Notification not found");
     return { isRead: true };
   },
 
-  async markAllRead(clerkId: string) {
-    const currentUser = await getCurrentUser(clerkId);
+  async markAllRead(userId: string) {
     return {
-      updated: await notificationRepository.markAllRead(currentUser._id),
+      updated: await notificationRepository.markAllRead(toId(userId)),
     };
   },
 
-  async remove(clerkId: string, notificationId: string) {
-    const currentUser = await getCurrentUser(clerkId);
-    const removed = await notificationRepository.removeById(notificationId, currentUser._id);
+  async remove(userId: string, notificationId: string) {
+    const removed = await notificationRepository.removeById(notificationId, toId(userId));
     if (!removed) throw new ApiError(404, "Notification not found");
   },
 };

@@ -1,32 +1,35 @@
-import type { Request, Response } from "express";
-import { getAuth } from "@clerk/express";
+import { ApiResponse } from "../../utils/api-response.js";
+import asyncHandler from "../../utils/async-handler.js";
+import { getUserId } from "../../utils/get-user-id.js";
 import { notificationService } from "./notification.service.js";
-import { listQuerySchema, idParamSchema } from "./notification.validation.js";
-
-const clerkIdOf = (req: Request) => getAuth(req).userId as string;
+import { idParamSchema, listQuerySchema } from "./notification.validation.js";
 
 export const notificationController = {
-  async list(req: Request, res: Response) {
+  list: asyncHandler(async (req, res) => {
     const query = listQuerySchema.parse(req.query);
-    res.json(await notificationService.list(clerkIdOf(req), query));
-  },
+    const page = await notificationService.list(getUserId(req), query);
+    res.status(200).json(new ApiResponse(200, page, "Notifications fetched"));
+  }),
 
-  async unreadCount(req: Request, res: Response) {
-    res.json(await notificationService.unreadCount(clerkIdOf(req)));
-  },
+  unreadCount: asyncHandler(async (req, res) => {
+    const result = await notificationService.unreadCount(getUserId(req));
+    res.status(200).json(new ApiResponse(200, result, "Unread count fetched"));
+  }),
 
-  async markRead(req: Request, res: Response) {
+  markRead: asyncHandler(async (req, res) => {
     const { id } = idParamSchema.parse(req.params);
-    res.json(await notificationService.markRead(clerkIdOf(req), id));
-  },
+    const result = await notificationService.markRead(getUserId(req), id);
+    res.status(200).json(new ApiResponse(200, result, "Notification read"));
+  }),
 
-  async markAllRead(req: Request, res: Response) {
-    res.json(await notificationService.markAllRead(clerkIdOf(req)));
-  },
+  markAllRead: asyncHandler(async (req, res) => {
+    const result = await notificationService.markAllRead(getUserId(req));
+    res.status(200).json(new ApiResponse(200, result, "All notifications read"));
+  }),
 
-  async remove(req: Request, res: Response) {
+  remove: asyncHandler(async (req, res) => {
     const { id } = idParamSchema.parse(req.params);
-    await notificationService.remove(clerkIdOf(req), id);
-    res.status(204).send();
-  },
+    await notificationService.remove(getUserId(req), id);
+    res.sendStatus(204);
+  }),
 };

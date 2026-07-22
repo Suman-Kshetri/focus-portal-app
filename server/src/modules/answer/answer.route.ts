@@ -1,11 +1,10 @@
 import express from "express";
 import { authenticate } from "../../common/middlewares/authenticate.js";
 import { deleteAnswer, removeAnswerVote, updateAnswer, voteAnswer } from "./answer.controller.js";
-import { attachViewer } from "../../common/middlewares/authorize.js";
 
 const answerRoute: express.Router = express.Router();
 
-answerRoute.use(authenticate, attachViewer);
+answerRoute.use(authenticate);
 
 answerRoute.route("/:id").patch(updateAnswer).delete(deleteAnswer);
 

@@ -1,4 +1,5 @@
-import type { QueryFilter } from "mongoose";
+import { Types, type QueryFilter } from "mongoose";
+import { notificationService } from "../notification/notification.service.js";
 import type { AnswerSchemaTypes } from "./answer.model.js";
 import { toAnswerDTO } from "../queston/dto/question.presenter.js";
 import { answerRepository } from "./answer.repository.js";
@@ -27,6 +28,23 @@ const toDTOs = async (
   );
 };
 
+/** Removes the notification sent for the previously accepted answer, if any. */
+const retractAccepted = async (question: {
+  _id: Types.ObjectId;
+  author: Types.ObjectId;
+  acceptedAnswer?: Types.ObjectId | null;
+}) => {
+  if (!question.acceptedAnswer) return;
+  const previous = await answerRepository.findMeta(question.acceptedAnswer.toString());
+  if (!previous) return;
+  await notificationService.removeAcceptedAnswer({
+    from: question.author,
+    to: previous.author,
+    question: question._id,
+    answer: previous._id,
+  });
+};
+
 export const answerService = {
   async create(viewer: Viewer, questionId: string, body: string): Promise<AnswerDTO> {
     const question = await questionRepository.findMeta(questionId);
@@ -38,6 +56,12 @@ export const answerService = {
       body,
     });
     await questionRepository.incAnswersCount(questionId, 1);
+    await notificationService.notifyAnswer({
+      from: new Types.ObjectId(viewer.id),
+      to: question.author,
+      question: question._id,
+      answer: created._id,
+    });
 
     const record = await answerRepository.findRecordById(created._id.toString());
     if (!record) throw answerNotFound();
@@ -111,6 +135,7 @@ export const answerService = {
       questionRepository.incAnswersCount(questionId, -1),
       questionRepository.clearAcceptedIf(questionId, answerId),
       voteRepository.deleteForTargets("Answer", [answerId]),
+      notificationService.removeForContent("answer", answer._id),
     ]);
   },
 
@@ -128,6 +153,13 @@ export const answerService = {
     }
 
     await questionRepository.setAcceptedAnswer(questionId, answerId);
+    if (question.acceptedAnswer?.toString() !== answerId) await retractAccepted(question);
+    await notificationService.notifyAcceptedAnswer({
+      from: question.author,
+      to: answer.author,
+      question: question._id,
+      answer: answer._id,
+    });
     return answerId;
   },
 
@@ -138,5 +170,6 @@ export const answerService = {
       throw new ApiError(403, "Only the question author can change the accepted answer");
     }
     await questionRepository.setAcceptedAnswer(questionId, null);
+    await retractAccepted(question);
   },
 };

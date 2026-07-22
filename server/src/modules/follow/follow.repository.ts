@@ -36,7 +36,7 @@ export const followRepository = {
   },
 
   async exists(follower: Types.ObjectId, following: Types.ObjectId): Promise<boolean> {
-    return (await Follow.find({ follower, following })) !== null;
+    return (await Follow.exists({ follower, following })) !== null;
   },
 
   // fetching limit + 1 rows so service can determine if there are more rows to fetch or pages exists

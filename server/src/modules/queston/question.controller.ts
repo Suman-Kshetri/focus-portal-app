@@ -44,7 +44,7 @@ export const deleteQuestion = asyncHandler(async (req, res) => {
   const viewer = getViewer(req);
   const { id } = validate(idParams, req.params);
   await questionService.remove(viewer, id);
-  res.status(200).json(new ApiResponse(200, "Question deleted successfully"));
+  res.status(200).json(new ApiResponse(200, null, "Question deleted successfully"));
 });
 
 export const voteQuestion = asyncHandler(async (req, res) => {

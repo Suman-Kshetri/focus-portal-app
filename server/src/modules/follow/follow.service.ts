@@ -23,9 +23,9 @@ const toPage = (rows: FollowRow[], limit: number) => {
 };
 
 export const followService = {
-  async follow(clerkId: string, targetUsername: string) {
+  async follow(userId: string, targetUsername: string) {
     const [me, targetUser] = await Promise.all([
-      userRepository.findByClerkId(clerkId),
+      userRepository.findById(userId),
       userRepository.findByUsername(targetUsername),
     ]);
     if (!me || !targetUser) {
@@ -44,9 +44,9 @@ export const followService = {
     return { following: true };
   },
 
-  async unfollow(clerkId: string, targetUsername: string) {
+  async unfollow(userId: string, targetUsername: string) {
     const [me, targetUser] = await Promise.all([
-      userRepository.findByClerkId(clerkId),
+      userRepository.findById(userId),
       userRepository.findByUsername(targetUsername),
     ]);
 
@@ -62,9 +62,9 @@ export const followService = {
     return { following: false };
   },
 
-  async getFollowStatus(clerkId: string, targetUsername: string) {
+  async getFollowStatus(userId: string, targetUsername: string) {
     const [me, targetUser] = await Promise.all([
-      userRepository.findByClerkId(clerkId),
+      userRepository.findById(userId),
       userRepository.findByUsername(targetUsername),
     ]);
 

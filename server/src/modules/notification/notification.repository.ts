@@ -51,7 +51,7 @@ export const notificationRepository = {
     })
       .sort({ _id: -1 })
       .limit(limit + 1)
-      .populate("from")
+      .populate("from", "username firstName lastName profilePicture")
       .populate("question", "title")
       .lean();
   },
