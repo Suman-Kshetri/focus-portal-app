@@ -1,4 +1,5 @@
 import type { QueryFilter } from "mongoose";
+import { notificationService } from "../notification/notification.service.js";
 import { MAX_IMAGES } from "../../common/middlewares/questionImages.middleware.js";
 import type { QuestionSchemaTypes } from "./question.model.js";
 import { toQuestionDTO } from "./dto/question.presenter.js";
@@ -24,17 +25,14 @@ export const questionService = {
     files: Express.Multer.File[],
   ): Promise<QuestionDTO> {
     const images = await uploadImageBuffers(files);
+    let created;
     try {
-      const created = await questionRepository.create({
-        ...input,
-        images,
-        author: viewer.id,
-      });
-      return await this.getById(viewer, created._id.toString());
+      created = await questionRepository.create({ ...input, images, author: viewer.id });
     } catch (error) {
       await deleteImagesByUrl(images); // don't orphan uploads if the insert fails
       throw error;
     }
+    return this.getById(viewer, created._id.toString());
   },
 
   async getById(viewer: Viewer, id: string): Promise<QuestionDTO> {
@@ -146,6 +144,7 @@ export const questionService = {
       voteRepository.deleteForTargets("Answer", answerIds),
       voteRepository.deleteForTargets("Question", [id]),
       deleteImagesByUrl(question.images),
+      notificationService.removeForContent("question", question._id),
     ]);
     for (const result of cascade) {
       if (result.status === "rejected")
