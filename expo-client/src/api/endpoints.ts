@@ -1,9 +1,13 @@
-// Every backend path in one place. Source: your API routes reference (all mounted under /api).
+// Every backend path in one place, all mounted under /api.
 const e = encodeURIComponent;
 
 export const ENDPOINTS = {
+  auth: {
+    google: '/api/auth/google', // POST
+    refresh: '/api/auth/refresh', // POST
+    logout: '/api/auth/logout', // POST
+  },
   users: {
-    sync: '/api/users/sync', // POST
     me: '/api/users/me', // GET
     profile: (username: string) => `/api/users/profile/${e(username)}`, // GET (public)
     updateProfile: '/api/users/profile', // PUT
@@ -25,7 +29,7 @@ export const ENDPOINTS = {
     answers: (id: string) => `/api/questions/${e(id)}/answers`, // GET, POST
     acceptedAnswer: (id: string) => `/api/questions/${e(id)}/accepted-answer`, // PUT, DELETE
   },
-  // NOTE: the `/answers` mount path is unconfirmed in your reference; check routes.ts before using
+  // NOTE: the `/answers` mount path is unconfirmed; check routes.ts before using
   answers: {
     byId: (id: string) => `/api/answers/${e(id)}`, // PATCH, DELETE
     vote: (id: string) => `/api/answers/${e(id)}/vote`, // PUT, DELETE

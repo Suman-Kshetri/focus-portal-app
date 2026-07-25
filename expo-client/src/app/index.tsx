@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import { Redirect } from 'expo-router';
-import { useAuth } from '@clerk/expo';
+import { useAuth } from '@/providers/AuthProvider';
 
 const MIN_LAUNCH_MS = 1800;
 

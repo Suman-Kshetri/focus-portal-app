@@ -5,8 +5,6 @@ import { Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
-import { ClerkProvider } from '@clerk/expo';
-import { tokenCache } from '@clerk/expo/token-cache';
 import { Mulish_500Medium, Mulish_700Bold } from '@expo-google-fonts/mulish';
 import { Outfit_400Regular, Outfit_700Bold } from '@expo-google-fonts/outfit';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -14,8 +12,9 @@ import { PortalHost } from '@rn-primitives/portal';
 import { useColorScheme } from 'nativewind';
 import { Text } from '@/components/ui/text';
 import { NAV_THEME } from '@/lib/theme';
+import { AuthProvider } from '@/providers/AuthProvider';
 
-const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
+const googleClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
 SplashScreen.preventAutoHideAsync();
@@ -36,9 +35,9 @@ export default function RootLayout() {
 
   if (!loaded && !error) return null;
 
-  if (!publishableKey || !apiUrl) {
+  if (!googleClientId || !apiUrl) {
     const missing = [
-      !publishableKey && 'EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY',
+      !googleClientId && 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID',
       !apiUrl && 'EXPO_PUBLIC_API_URL',
     ].filter(Boolean);
     return (
@@ -55,7 +54,7 @@ export default function RootLayout() {
   }
 
   return (
-    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+    <AuthProvider>
       <SafeAreaProvider>
         <ThemeProvider value={NAV_THEME[scheme]}>
           <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -72,6 +71,6 @@ export default function RootLayout() {
           <PortalHost />
         </ThemeProvider>
       </SafeAreaProvider>
-    </ClerkProvider>
+    </AuthProvider>
   );
 }
