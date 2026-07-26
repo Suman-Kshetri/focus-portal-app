@@ -7,6 +7,10 @@ export const ENDPOINTS = {
     refresh: '/api/auth/refresh', // POST
     logout: '/api/auth/logout', // POST
   },
+  admin: {
+    users: '/api/admin/users', // GET ?limit=&cursor=
+    user: (id: string) => `/api/admin/users/${e(id)}`, // GET
+  },
   users: {
     me: '/api/users/me', // GET
     profile: (username: string) => `/api/users/profile/${e(username)}`, // GET (public)
