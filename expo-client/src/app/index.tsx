@@ -14,7 +14,7 @@ export default function LaunchScreen() {
     return () => clearTimeout(t);
   }, []);
 
-  if (isLoaded && minElapsed) return <Redirect href={isSignedIn ? '/home' : '/welcome'} />;
+  if (isLoaded && minElapsed) return <Redirect href={isSignedIn ? '/dashboard' : '/welcome'} />;
 
   return (
     <View className="flex-1 items-center justify-center">
