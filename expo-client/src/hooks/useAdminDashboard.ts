@@ -1,0 +1,35 @@
+import { ApiError, useApi } from '@/api/client';
+import { ENDPOINTS } from '@/api/endpoints';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import type { QuestionSummary } from '@/hooks/useDashboard';
+import { toList } from '@/lib/toList';
+
+export type AdminUser = {
+  _id: string;
+  username?: string;
+  email?: string;
+  role?: 'user' | 'admin';
+};
+
+export type AdminDashboardData = {
+  users: AdminUser[];
+  questions: QuestionSummary[];
+};
+
+const USER_PAGE_SIZE = 50;
+
+export function useAdminDashboard() {
+  const api = useApi();
+
+  return useAsyncData<AdminDashboardData>(async () => {
+    const [usersRes, questionsRes] = await Promise.all([
+      api<unknown>(`${ENDPOINTS.admin.users}?limit=${USER_PAGE_SIZE}`),
+      api<unknown>(ENDPOINTS.questions.root),
+    ]);
+    const users = toList<AdminUser>(usersRes);
+    const questions = toList<QuestionSummary>(questionsRes);
+    if (!users || !questions) throw new ApiError(200, 'Unexpected response from the server');
+
+    return { users, questions };
+  });
+}
