@@ -14,7 +14,8 @@
       "package": "com.dreamer.focusportal",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#0B0D12"
+        "monochromeImage": "./assets/images/monochrome-icon.png",
+        "backgroundColor": "#0B0B0F"
       },
       "predictiveBackGestureEnabled": false
     },
