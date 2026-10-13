@@ -1,16 +1,16 @@
 import mongoose from "mongoose";
 import config from "../config/env.js";
 
-const connectDB = async () => {
-  try {
-    const connectionInstance = await mongoose.connect(
-      `${config.databaseURI}/${config.databaseName}`,
-    );
-    // console.log(`MongoDB connected: ${connectionInstance.connection.host}`);
-  } catch (error) {
-    console.log(`Error connecting to MongoDB: ${error}`);
-    process.exit(1);
-  }
+let pending: Promise<typeof mongoose> | null = null;
+
+const connectDB = (): Promise<typeof mongoose> => {
+  pending ??= mongoose
+    .connect(config.databaseURI, { dbName: config.databaseName })
+    .catch((error) => {
+      pending = null; // allow the next request to retry
+      throw error;
+    });
+  return pending;
 };
 
 export default connectDB;

@@ -3,7 +3,7 @@ import type { RequestHandler } from "express";
 import { ApiError } from "../errors/api-error.js";
 
 export const MAX_IMAGES = 4;
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 1024 * 1024; //vercel limits
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 const uploader = multer({

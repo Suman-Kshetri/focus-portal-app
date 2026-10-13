@@ -25,6 +25,9 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     // MongoDB unique index violated (duplicate email, clerkId, etc.)
     statusCode = 409;
     message = "Already exists";
+  } else if (typeof err?.status === "number" && err.status >= 400 && err.status < 500) {
+    statusCode = err.status;
+    message = "Invalid request body";
   } else {
     // anything else is a bug: log it, don't show details to the client
     console.error(err);

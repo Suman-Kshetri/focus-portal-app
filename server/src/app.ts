@@ -3,6 +3,7 @@ import cors from "cors";
 import { errorHandler, notFoundHandler } from "./common/middlewares/error-handler.js";
 import { arcjetProtect } from "./common/middlewares/arcjet-protect.js";
 import routes from "./routes.js";
+import connectDB from "./db/connection.js";
 
 const app: express.Application = express();
 
@@ -14,8 +15,18 @@ app.use(arcjetProtect);
 app.get("/", (_req, res) => {
   res.send("Hello, World!");
 });
-app.use("/api", routes);
-
+app.use(
+  "/api",
+  async (_req, _res, next) => {
+    try {
+      await connectDB();
+      next();
+    } catch (error) {
+      next(error);
+    }
+  },
+  routes,
+);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
