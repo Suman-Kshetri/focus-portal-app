@@ -1,4 +1,12 @@
-import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { GoogleOneTapSignIn, isSuccessResponse } from 'react-native-nitro-google-signin';
 import { ENDPOINTS } from '@/api/endpoints';
 import {
@@ -7,6 +15,7 @@ import {
   postJson,
   saveTokens,
   setOnSessionExpired,
+  settleRefresh,
   type Tokens,
 } from '@/lib/session';
 
@@ -46,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    await settleRefresh(); // so we revoke the newest refresh token
     const refreshToken = await getRefreshToken();
     // Sign out locally even if the server or Google cannot be reached
     await Promise.allSettled([
