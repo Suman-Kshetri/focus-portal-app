@@ -43,7 +43,7 @@ export async function request<T>(path: string, init: RequestInit, timeoutMs = 15
   }
 
   if (!res.ok) throw new ApiError(res.status, json?.message ?? `HTTP ${res.status}`);
-  return (json?.data ?? json) as T;
+  return (json && typeof json === 'object' && 'data' in json ? json.data : json) as T;
 }
 
 export const postJson = <T>(path: string, body: unknown) =>
@@ -66,12 +66,21 @@ export async function saveTokens({ accessToken, refreshToken }: Tokens) {
   await SecureStore.setItemAsync(ACCESS_KEY, accessToken);
 }
 
+/** Bumped on every clear, so a late refresh cannot restore a signed-out session. */
+let sessionVersion = 0;
+
 export async function clearTokens() {
+  sessionVersion += 1;
   await SecureStore.deleteItemAsync(ACCESS_KEY);
   await SecureStore.deleteItemAsync(REFRESH_KEY);
 }
 
 let refreshing: Promise<string | null> | null = null;
+
+/** Waits for any running refresh, ignoring its errors. */
+export const settleRefresh = async () => {
+  await refreshing?.catch(() => null);
+};
 
 /**
  * Returns a new access token, or null if the session is over.
@@ -79,10 +88,12 @@ let refreshing: Promise<string | null> | null = null;
  */
 export function refreshAccessToken(): Promise<string | null> {
   refreshing ??= (async () => {
+    const version = sessionVersion;
     const refreshToken = await getRefreshToken();
     if (refreshToken) {
       try {
         const tokens = await postJson<Tokens>(ENDPOINTS.auth.refresh, { refreshToken });
+        if (version !== sessionVersion) return null; // signed out meanwhile
         await saveTokens(tokens);
         return tokens.accessToken;
       } catch (e) {

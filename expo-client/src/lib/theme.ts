@@ -1,4 +1,4 @@
-import { DarkTheme, DefaultTheme, type Theme } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme, type Theme } from 'expo-router/react-navigation';
 import { useColorScheme } from 'nativewind';
 
 export const NAV_THEME: Record<'light' | 'dark', Theme> = {

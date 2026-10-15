@@ -17,8 +17,10 @@ export function useAsyncData<T>(fetcher: () => Promise<T>) {
 
   const load = useCallback(async (mode: 'initial' | 'refresh') => {
     const id = ++latestRequest.current;
-    if (mode === 'initial') setLoading(true);
-    else setRefreshing(true);
+    if (mode === 'initial') {
+      setLoading(true);
+      setError(null);
+    } else setRefreshing(true);
 
     try {
       const next = await fetcherRef.current();
