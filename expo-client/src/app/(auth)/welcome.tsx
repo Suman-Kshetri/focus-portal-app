@@ -20,8 +20,8 @@ export default function WelcomeScreen() {
         accessibilityLabel="Already have an account? Login"
         className="mt-5 items-center"
       >
-        <Text className="text-sm text-zinc-300">
-          Already have an account? <Text className="font-bold text-white">Login</Text>
+        <Text className="text-sm text-muted-foreground">
+          Already have an account? <Text className="font-bold text-foreground">Login</Text>
         </Text>
       </Pressable>
     </AuthScreen>

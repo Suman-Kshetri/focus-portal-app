@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StatusBar } from 'expo-status-bar';
+import { useThemeColors } from '@/lib/theme';
 
-/** Near-black backdrop with soft diagonal light bands, shared by the signed-out screens. */
+/** Themed backdrop with soft diagonal light bands, shared by the signed-out screens. */
 export default function DarkBackground({ children }: { children: ReactNode }) {
+  const colors = useThemeColors();
   return (
-    <View className="flex-1 bg-black">
-      <StatusBar style="light" />
+    <View className="flex-1 bg-background">
       <LinearGradient
-        colors={['#050505', '#1b1b1d', '#070707', '#131315', '#050505']}
+        colors={[colors.background, colors.card, colors.background, colors.card, colors.background]}
         locations={[0, 0.28, 0.48, 0.66, 1]}
         start={{ x: 1, y: 0 }}
         end={{ x: 0, y: 1 }}
@@ -19,4 +19,3 @@ export default function DarkBackground({ children }: { children: ReactNode }) {
     </View>
   );
 }
-export const BASE_COLOR = '#09090b';

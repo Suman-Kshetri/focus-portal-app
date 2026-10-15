@@ -1,29 +1,25 @@
-import { Image, Pressable, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { AntDesign, Ionicons } from '@expo/vector-icons';
+import { Image, Text, View } from 'react-native';
+import { AntDesign } from '@expo/vector-icons';
+import { CircleAlert } from 'lucide-react-native';
+import { Icon } from '@/components/ui/icon';
+import { useThemeColors } from '@/lib/theme';
 import AuthButton from '@/components/AuthButton';
 import AuthScreen from '@/components/AuthScreen';
+import { BackButton } from '@/components/BackButton';
 import { useGoogleSignIn } from '@/hooks/useGoogleSignIn';
 
 export default function SignInScreen() {
+  const colors = useThemeColors();
   const { signIn, loading, error } = useGoogleSignIn();
-  const router = useRouter();
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/welcome'));
 
   return (
     <AuthScreen
       title="Welcome to Focus Portal"
       subtitle="Sign in with your Google account to continue."
       header={
-        <Pressable
-          onPress={goBack}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          className="ml-4 mt-2 h-11 w-11 items-center justify-center rounded-full bg-white/10 active:opacity-60"
-        >
-          <Ionicons name="arrow-back" size={22} color="#ffffff" />
-        </Pressable>
+        <View className="ml-4 mt-2 self-start">
+          <BackButton />
+        </View>
       }
       logo={
         <>
@@ -33,7 +29,7 @@ export default function SignInScreen() {
             resizeMode="contain"
             style={{ flex: 1, width: '100%', marginBottom: 16 }}
           />
-          <View className="mb-6 h-20 w-20 items-center justify-center rounded-2xl bg-white">
+          <View className="mb-6 h-20 w-20 items-center justify-center rounded-lg bg-white">
             <Image
               source={require('../../../assets/images/icon.png')}
               accessibilityLabel="Focus Portal logo"
@@ -47,17 +43,17 @@ export default function SignInScreen() {
       {error ? (
         <View
           accessibilityRole="alert"
-          className="mt-6 flex-row items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3"
+          className="mt-6 flex-row items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3"
         >
-          <Ionicons name="alert-circle" size={18} color="#f87171" />
-          <Text className="flex-1 text-sm text-red-300">{error}</Text>
+          <Icon as={CircleAlert} className="size-5 text-destructive" />
+          <Text className="flex-1 text-sm text-destructive">{error}</Text>
         </View>
       ) : null}
       <AuthButton
         title="Continue with Google"
         onPress={signIn}
         loading={loading}
-        icon={<AntDesign name="google" size={20} color="#09090b" />}
+        icon={<AntDesign name="google" size={20} color={colors.background} />}
       />
     </AuthScreen>
   );

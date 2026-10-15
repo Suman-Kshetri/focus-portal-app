@@ -20,12 +20,12 @@ export default function AuthScreen({ title, subtitle, header, logo, children }: 
           {logo}
           <Text
             accessibilityRole="header"
-            className="text-[42px] leading-[50px] text-white"
+            className="text-[42px] leading-[50px] text-foreground"
             style={{ fontFamily: 'Outfit_400Regular' }}
           >
             {title}
           </Text>
-          <Text className="mt-4 text-sm leading-5 text-zinc-300">{subtitle}</Text>
+          <Text className="mt-4 text-sm leading-5 text-muted-foreground">{subtitle}</Text>
           {children}
         </View>
       </SafeAreaView>

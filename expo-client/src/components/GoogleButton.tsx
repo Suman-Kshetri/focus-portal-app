@@ -1,10 +1,12 @@
 import { ActivityIndicator, Image } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
+import { useThemeColors } from '@/lib/theme';
 
 type Props = { onPress: () => void; loading?: boolean };
 
 export function GoogleButton({ onPress, loading }: Props) {
+  const colors = useThemeColors();
   return (
     <Button
       variant="outline"
@@ -14,7 +16,7 @@ export function GoogleButton({ onPress, loading }: Props) {
       className="w-full flex-row gap-3"
     >
       {loading ? (
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.primary} />
       ) : (
         <Image
           source={require('../../assets/images/google.png')}
