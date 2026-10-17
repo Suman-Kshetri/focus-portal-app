@@ -1,27 +1,19 @@
 import type { Href } from 'expo-router';
-import {
-  Bell,
-  CircleCheck,
-  CircleHelp,
-  MessagesSquare,
-  SquarePen,
-  User,
-} from 'lucide-react-native';
+import { Bell, CircleCheck, CircleHelp, MessagesSquare, SquarePen } from 'lucide-react-native';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { QuestionList, Section, type Action } from '@/components/dashboard/DashboardParts';
 import { useDashboard } from '@/hooks/useDashboard';
 
-const ACTIONS: Action[] = [
-  { label: 'Ask', icon: SquarePen, color: '#ff6900', href: '/questions' as Href },
-  { label: 'Profile', icon: User, color: '#f54900', href: '/profile' as Href },
-];
+const ASK: Action = { label: 'Ask', icon: SquarePen, color: '#ff6900', href: '/questions' as Href };
 
-export function UserDashboard({ name }: { name: string }) {
+export function UserDashboard({ name, avatarUrl }: { name: string; avatarUrl?: string }) {
   const { data, loading, refreshing, error, refresh, retry } = useDashboard();
 
   return (
     <DashboardLayout
       name={name}
+      avatarUrl={avatarUrl}
+      unreadCount={data?.unreadCount}
       stats={[
         { label: 'Unread', icon: Bell, color: '#ffb86a', value: data?.unreadCount ?? 0 },
         {
@@ -33,7 +25,7 @@ export function UserDashboard({ name }: { name: string }) {
         { label: 'Unanswered', icon: CircleHelp, color: '#f54900', value: data?.unanswered ?? 0 },
         { label: 'Solved', icon: CircleCheck, color: '#ca3500', value: data?.solved ?? 0 },
       ]}
-      actions={ACTIONS}
+      action={ASK}
       footnote="Question counts cover the latest page of questions."
       hasData={!!data}
       loading={loading}

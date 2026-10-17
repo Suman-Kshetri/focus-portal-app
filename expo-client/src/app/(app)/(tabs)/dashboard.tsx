@@ -31,5 +31,7 @@ export default function DashboardScreen() {
 
   const name = me.firstName || me.username;
 
-  return me.role === 'admin' ? <AdminDashboard name={name} /> : <UserDashboard name={name} />;
+  const Dashboard = me.role === 'admin' ? AdminDashboard : UserDashboard;
+
+  return <Dashboard name={name} avatarUrl={me.profilePicture} />;
 }

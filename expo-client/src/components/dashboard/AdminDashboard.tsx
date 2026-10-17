@@ -1,5 +1,5 @@
 import type { Href } from 'expo-router';
-import { CircleCheck, CircleHelp, MessagesSquare, User, Users } from 'lucide-react-native';
+import { CircleCheck, CircleHelp, MessagesSquare, Users } from 'lucide-react-native';
 import { View } from 'react-native';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { Section, type Action } from '@/components/dashboard/DashboardParts';
@@ -7,10 +7,12 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
 import { useAdminDashboard, type AdminUser } from '@/hooks/useAdminDashboard';
 
-const ACTIONS: Action[] = [
-  { label: 'Q&A', icon: MessagesSquare, color: '#ff6900', href: '/questions' as Href },
-  { label: 'Profile', icon: User, color: '#f54900', href: '/profile' as Href },
-];
+const OPEN_QA: Action = {
+  label: 'Open Q&A',
+  icon: MessagesSquare,
+  color: '#ff6900',
+  href: '/questions' as Href,
+};
 
 const USERS_SHOWN = 5;
 
@@ -39,7 +41,7 @@ function UserList({ users }: { users: AdminUser[] }) {
   );
 }
 
-export function AdminDashboard({ name }: { name: string }) {
+export function AdminDashboard({ name, avatarUrl }: { name: string; avatarUrl?: string }) {
   const { data, loading, refreshing, error, refresh, retry } = useAdminDashboard();
   const users = data?.users ?? [];
   const questions = data?.questions ?? [];
@@ -47,6 +49,7 @@ export function AdminDashboard({ name }: { name: string }) {
   return (
     <DashboardLayout
       name={name}
+      avatarUrl={avatarUrl}
       stats={[
         { label: 'Users', icon: Users, color: '#ffb86a', value: users.length },
         { label: 'Questions', icon: MessagesSquare, color: '#ff6900', value: questions.length },
@@ -63,7 +66,7 @@ export function AdminDashboard({ name }: { name: string }) {
           value: questions.filter((q) => !!q.acceptedAnswer).length,
         },
       ]}
-      actions={ACTIONS}
+      action={OPEN_QA}
       footnote="Counts cover the latest page of users and questions."
       hasData={!!data}
       loading={loading}
