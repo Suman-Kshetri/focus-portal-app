@@ -2,12 +2,12 @@ import { v2 as cloudinary } from "cloudinary";
 import { ApiError } from "../common/errors/api-error.js";
 import "./cloudinary.js";
 
-const FOLDER = "questions";
+const DEFAULT_FOLDER = "questions";
 
-const uploadOne = (buffer: Buffer): Promise<string> =>
+const uploadOne = (buffer: Buffer, folder: string): Promise<string> =>
   new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { folder: FOLDER, resource_type: "image" },
+      { folder, resource_type: "image" },
       (error, result) => {
         if (error || !result) return reject(error ?? new Error("Empty Cloudinary response"));
         resolve(result.secure_url);
@@ -32,10 +32,13 @@ export const deleteImagesByUrl = async (urls: string[]): Promise<void> => {
   );
 };
 
-export const uploadImageBuffers = async (files: Express.Multer.File[]): Promise<string[]> => {
+export const uploadImageBuffers = async (
+  files: Express.Multer.File[],
+  folder: string = DEFAULT_FOLDER,
+): Promise<string[]> => {
   if (files.length === 0) return [];
 
-  const results = await Promise.allSettled(files.map((file) => uploadOne(file.buffer)));
+  const results = await Promise.allSettled(files.map((file) => uploadOne(file.buffer, folder)));
   const uploaded = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
 
   if (uploaded.length !== files.length) {

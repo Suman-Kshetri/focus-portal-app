@@ -1,7 +1,9 @@
 import type { Types } from "mongoose";
 import type { UserSchemaTypes } from "../user.model.js";
 
-export const UserProfileResponseDto = (user: UserSchemaTypes & { _id: Types.ObjectId }) => ({
+type UserDoc = UserSchemaTypes & { _id: Types.ObjectId };
+
+export const UserProfileResponseDto = (user: UserDoc) => ({
   id: String(user._id),
   username: user.username,
   firstName: user.firstName,
@@ -15,7 +17,8 @@ export const UserProfileResponseDto = (user: UserSchemaTypes & { _id: Types.Obje
   createdAt: user.createdAt,
 });
 
-export const CurrentUserResponseDto = (user: UserSchemaTypes & { _id: Types.ObjectId }) => ({
+export const CurrentUserResponseDto = (user: UserDoc) => ({
   ...UserProfileResponseDto(user),
+  email: user.email,
   role: user.role,
 });
