@@ -15,6 +15,7 @@ export const ENDPOINTS = {
     me: '/api/users/me', // GET
     profile: (username: string) => `/api/users/profile/${e(username)}`, // GET (public)
     updateProfile: '/api/users/profile', // PUT
+    upload: '/api/users/upload', // POST (multipart image)
     followers: (username: string) => `/api/users/${e(username)}/followers`, // GET
     following: (username: string) => `/api/users/${e(username)}/following`, // GET
     follow: (username: string) => `/api/users/${e(username)}/follow`, // GET status, POST follow, DELETE unfollow

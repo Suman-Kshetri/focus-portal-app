@@ -1,5 +1,5 @@
 import { router, Tabs, type Href } from 'expo-router';
-import { SquarePen, type LucideIcon } from 'lucide-react-native';
+import { Settings, SquarePen, type LucideIcon } from 'lucide-react-native';
 import type { ComponentProps } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,8 @@ export type TabItem = { name: string; title: string; icon: LucideIcon };
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-const ASK_ROUTE = '/questions' as Href;
+const SETTINGS = '/settings' as Href;
+const SETTINGS_ICON = Settings;
 
 export function FloatingTabBar({
   state,
@@ -50,16 +51,13 @@ export function FloatingTabBar({
               accessibilityState={{ selected: focused }}
               accessibilityLabel={item.title}
               onPress={onPress}
-              className={`h-12 flex-row items-center justify-center gap-2 rounded-lg ${
-                focused ? 'bg-muted px-4' : 'w-12'
-              }`}
+              className={`size-12 items-center justify-center rounded-lg ${focused ? 'bg-muted' : ''}`}
             >
               <Icon
                 size={22}
                 color={focused ? colors.primary : colors.mutedForeground}
                 strokeWidth={focused ? 2.5 : 1.75}
               />
-              {focused && <Text className="text-sm font-medium">{item.title}</Text>}
             </Pressable>
           );
         })}
@@ -67,12 +65,12 @@ export function FloatingTabBar({
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Ask a question"
-        onPress={() => router.push(ASK_ROUTE)}
-        className="size-14 items-center justify-center rounded-lg active:opacity-80"
-        style={{ backgroundColor: '#ff6900' }} // --chart-2
+        accessibilityLabel="View settings"
+        onPress={() => router.push(SETTINGS)}
+        className="size-[58px] items-center justify-center rounded-2xl active:opacity-80"
+        style={{ backgroundColor: '#ff6900' }}
       >
-        <SquarePen size={24} color="#0c0a09" />
+        <Settings size={26} color="#0c0a09" strokeWidth={2.25} />
       </Pressable>
     </View>
   );
