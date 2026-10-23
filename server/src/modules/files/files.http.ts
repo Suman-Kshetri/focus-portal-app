@@ -3,8 +3,12 @@ import { ZodError } from "zod";
 import { FilesError } from "./files.errors.js";
 import { objectId } from "./files.validation.js";
 
+type ViewerId = { id?: unknown; userId?: unknown; _id?: unknown };
+
 export function getUserId(req: Request): string {
-  const userId = (req as Request & { user?: { _id?: unknown } }).user?._id;
+  // Set by `authenticate` after it verifies the access token.
+  const { viewer } = req as unknown as { viewer?: ViewerId };
+  const userId = viewer?.id ?? viewer?.userId ?? viewer?._id;
   if (!userId) throw new FilesError(401, "Unauthorized");
   return String(userId);
 }
