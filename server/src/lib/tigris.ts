@@ -6,24 +6,19 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import config from "../config/env.js";
 
 const URL_TTL_SECONDS = 300;
 
 let client: S3Client | undefined;
 
-function env(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`Missing environment variable: ${name}`);
-  return value;
-}
-
 function s3(): S3Client {
   client ??= new S3Client({
     region: "auto",
-    endpoint: env("TIGRIS_ENDPOINT"),
+    endpoint: config.tigris.endpoint,
     credentials: {
-      accessKeyId: env("TIGRIS_ACCESS_KEY_ID"),
-      secretAccessKey: env("TIGRIS_SECRET_ACCESS_KEY"),
+      accessKeyId: config.tigris.accessKeyId,
+      secretAccessKey: config.tigris.secretAccessKey,
     },
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
@@ -31,7 +26,7 @@ function s3(): S3Client {
   return client;
 }
 
-const bucket = () => env("TIGRIS_BUCKET");
+const bucket = () => config.tigris.bucket;
 
 export function presignUpload(key: string, mimeType: string, size: number) {
   const command = new PutObjectCommand({

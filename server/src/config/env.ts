@@ -19,6 +19,11 @@ export const envSchema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().min(1),
   CLOUDINARY_API_KEY: z.string().min(1),
   CLOUDINARY_API_SECRET: z.string().min(1),
+
+  TIGRIS_ENDPOINT: z.string().url(),
+  TIGRIS_ACCESS_KEY_ID: z.string().min(1),
+  TIGRIS_SECRET_ACCESS_KEY: z.string().min(1),
+  TIGRIS_BUCKET: z.string().min(1),
 });
 
 const env = envSchema.parse(process.env);
@@ -44,6 +49,13 @@ const config = {
     cloudName: env.CLOUDINARY_CLOUD_NAME,
     apiKey: env.CLOUDINARY_API_KEY,
     apiSecret: env.CLOUDINARY_API_SECRET,
+  },
+
+  tigris: {
+    endpoint: env.TIGRIS_ENDPOINT,
+    accessKeyId: env.TIGRIS_ACCESS_KEY_ID,
+    secretAccessKey: env.TIGRIS_SECRET_ACCESS_KEY,
+    bucket: env.TIGRIS_BUCKET,
   },
 };
 
