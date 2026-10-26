@@ -23,7 +23,7 @@ filesRoute.use(authenticate);
 filesRoute.post("/upload-url", createUploadUrl);
 filesRoute.post("/create", createFile);
 
-filesRoute.get("/folder/:folderId/files", listFiles);
+filesRoute.get("/folders/:folderId/files", listFiles);
 filesRoute.get("/:id", getFile);
 filesRoute.get("/:id/content", readFileContent);
 filesRoute.get("/:id/download", downloadFile);
