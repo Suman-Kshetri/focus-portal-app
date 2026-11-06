@@ -13,11 +13,14 @@ import { useColorScheme } from 'nativewind';
 import { Text } from '@/components/ui/text';
 import { NAV_THEME } from '@/lib/theme';
 import { AuthProvider } from '@/providers/AuthProvider';
+import { getAccessToken, refreshAccessToken } from '@/lib/session';
+import { configureFilesApi } from '@/api/files.api';
 
 const googleClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
 SplashScreen.preventAutoHideAsync();
+configureFilesApi({ getAccessToken, refreshAccessToken });
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({

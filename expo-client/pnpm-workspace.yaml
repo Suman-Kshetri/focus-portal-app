@@ -11,3 +11,14 @@ minimumReleaseAgeExclude:
   - expo@58.1.4
   - '@expo/ui@58.2.0'
   - expo-router@58.1.1
+permissions:
+  react-native-nitro-google-signin:
+    skills: true
+skills:
+  dirs:
+    - .agent/skills
+    - .agents/skills
+    - .claude/skills
+    - .cursor/skills
+    - .gemini/skills
+    - .github/skills
