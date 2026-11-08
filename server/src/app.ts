@@ -4,13 +4,14 @@ import { errorHandler, notFoundHandler } from "./common/middlewares/error-handle
 import { arcjetProtect } from "./common/middlewares/arcjet-protect.js";
 import routes from "./routes.js";
 import connectDB from "./db/connection.js";
+import { MAX_EDIT_REQUEST_BYTES } from "./modules/files/files.types.js";
 
 const app: express.Application = express();
 
 app.set("trust proxy", 1);
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: MAX_EDIT_REQUEST_BYTES }));
 app.use(arcjetProtect);
 app.get("/", (_req, res) => {
   res.send("Hello, World!");

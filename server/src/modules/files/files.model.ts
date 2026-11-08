@@ -19,11 +19,18 @@ const fileSchema = new Schema(
     // 0 is valid: a new empty note
     size: { type: Number, required: true, min: 0 },
     key: { type: String, required: true, unique: true },
-    status: { type: String, enum: ["pending", "ready"], default: "pending" },
+    uploadKey: { type: String, default: null },
+    uploadUrlExpiresAt: { type: Date, default: null },
+    status: {
+      type: String,
+      enum: ["pending", "ready", "deleting", "cancelled"],
+      default: "pending",
+    },
   },
   { timestamps: true },
 );
 fileSchema.index({ owner: 1, folder: 1, status: 1, createdAt: -1 });
+fileSchema.index({ owner: 1, status: 1, uploadUrlExpiresAt: 1 });
 
 export type FileDoc = InferSchemaType<typeof fileSchema>;
 

@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import { ApiError } from "../../common/errors/api-error.js";
 import { notificationRepository, type NotificationKey } from "./notification.repository.js";
 import { NotificationResponseDto } from "./dto/notification-response.dto.js";
@@ -7,9 +7,14 @@ import type { ListQuery } from "./notification.validation.js";
 type ObjectId = Types.ObjectId;
 const toId = (id: string) => new Types.ObjectId(id);
 
-// Emitters never throw into the caller: a failed notification must not fail the action
-const emit = async (key: NotificationKey) => {
+// Non-transactional emitters are best-effort. Transactional calls propagate failures so the
+// notification effect commits or rolls back with the action that caused it.
+const emit = async (key: NotificationKey, session?: ClientSession | null) => {
   if (key.from.equals(key.to)) return; // no self-notifications
+  if (session) {
+    await notificationRepository.upsert(key, session);
+    return;
+  }
   try {
     await notificationRepository.upsert(key);
   } catch (error) {
@@ -17,7 +22,11 @@ const emit = async (key: NotificationKey) => {
   }
 };
 
-const retract = async (key: NotificationKey) => {
+const retract = async (key: NotificationKey, session?: ClientSession | null) => {
+  if (session) {
+    await notificationRepository.removeByKey(key, session);
+    return;
+  }
   try {
     await notificationRepository.removeByKey(key);
   } catch (error) {
@@ -26,43 +35,68 @@ const retract = async (key: NotificationKey) => {
 };
 
 export const notificationService = {
-  notifyFollow: (from: ObjectId, to: ObjectId) => emit({ from, to, type: "follow" }),
-  removeFollow: (from: ObjectId, to: ObjectId) => retract({ from, to, type: "follow" }),
+  notifyFollow: (from: ObjectId, to: ObjectId, session?: ClientSession | null) =>
+    emit({ from, to, type: "follow" }, session),
+  removeFollow: (from: ObjectId, to: ObjectId, session?: ClientSession | null) =>
+    retract({ from, to, type: "follow" }, session),
 
-  notifyAnswer: (params: { from: ObjectId; to: ObjectId; question: ObjectId; answer: ObjectId }) =>
-    emit({ ...params, type: "answer" }),
+  notifyAnswer: (
+    params: { from: ObjectId; to: ObjectId; question: ObjectId; answer: ObjectId },
+    session?: ClientSession | null,
+  ) => emit({ ...params, type: "answer" }, session),
 
-  notifyComment: (params: {
-    from: ObjectId;
-    to: ObjectId;
-    question: ObjectId;
-    answer?: ObjectId;
-    comment: ObjectId;
-  }) => emit({ ...params, type: "comment" }),
+  notifyComment: (
+    params: {
+      from: ObjectId;
+      to: ObjectId;
+      question: ObjectId;
+      answer?: ObjectId;
+      comment: ObjectId;
+    },
+    session?: ClientSession | null,
+  ) => emit({ ...params, type: "comment" }, session),
 
   // Upvotes only. `answer` is omitted when the vote targets the question itself
-  notifyVote: (params: { from: ObjectId; to: ObjectId; question: ObjectId; answer?: ObjectId }) =>
-    emit({ ...params, type: "vote" }),
+  notifyVote: (
+    params: { from: ObjectId; to: ObjectId; question: ObjectId; answer?: ObjectId },
+    session?: ClientSession | null,
+  ) => emit({ ...params, type: "vote" }, session),
 
-  removeVote: (params: { from: ObjectId; to: ObjectId; question: ObjectId; answer?: ObjectId }) =>
-    retract({ ...params, type: "vote" }),
+  removeVote: (
+    params: { from: ObjectId; to: ObjectId; question: ObjectId; answer?: ObjectId },
+    session?: ClientSession | null,
+  ) => retract({ ...params, type: "vote" }, session),
 
-  notifyAcceptedAnswer: (params: {
-    from: ObjectId;
-    to: ObjectId;
-    question: ObjectId;
-    answer: ObjectId;
-  }) => emit({ ...params, type: "accepted_answer" }),
+  notifyAcceptedAnswer: (
+    params: {
+      from: ObjectId;
+      to: ObjectId;
+      question: ObjectId;
+      answer: ObjectId;
+    },
+    session?: ClientSession | null,
+  ) => emit({ ...params, type: "accepted_answer" }, session),
 
-  removeAcceptedAnswer: (params: {
-    from: ObjectId;
-    to: ObjectId;
-    question: ObjectId;
-    answer: ObjectId;
-  }) => retract({ ...params, type: "accepted_answer" }),
+  removeAcceptedAnswer: (
+    params: {
+      from: ObjectId;
+      to: ObjectId;
+      question: ObjectId;
+      answer: ObjectId;
+    },
+    session?: ClientSession | null,
+  ) => retract({ ...params, type: "accepted_answer" }, session),
 
   // Cascade on content deletion
-  async removeForContent(field: "question" | "answer" | "comment", contentId: ObjectId) {
+  async removeForContent(
+    field: "question" | "answer" | "comment",
+    contentId: ObjectId,
+    session?: ClientSession | null,
+  ) {
+    if (session) {
+      await notificationRepository.removeByRef(field, contentId, session);
+      return;
+    }
     try {
       await notificationRepository.removeByRef(field, contentId);
     } catch (error) {

@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import { Follow } from "./follow.model.js";
 import type { UserSchemaTypes } from "../user/user.model.js";
 
@@ -17,12 +17,17 @@ const SUMMARY_FIELDS = "username firstName lastName profilePicture bio";
 
 export const followRepository = {
   // true = new follow created, false = already following
-  async create(follower: Types.ObjectId, following: Types.ObjectId): Promise<boolean> {
+  async create(
+    follower: Types.ObjectId,
+    following: Types.ObjectId,
+    session?: ClientSession | null,
+  ): Promise<boolean> {
     try {
-      await Follow.create({ follower, following });
+      const follow = new Follow({ follower, following });
+      await (session ? follow.save({ session }) : follow.save());
       return true;
     } catch (error) {
-      if (isDuplicateKey(error)) {
+      if (!session && isDuplicateKey(error)) {
         return false;
       }
       throw error;
@@ -30,13 +35,25 @@ export const followRepository = {
   },
 
   // true = follow removed, false = not following
-  async remove(follower: Types.ObjectId, following: Types.ObjectId): Promise<boolean> {
-    const { deletedCount } = await Follow.deleteOne({ follower, following });
+  async remove(
+    follower: Types.ObjectId,
+    following: Types.ObjectId,
+    session?: ClientSession | null,
+  ): Promise<boolean> {
+    const { deletedCount } = await Follow.deleteOne(
+      { follower, following },
+      session ? { session } : {},
+    );
     return deletedCount === 1;
   },
 
-  async exists(follower: Types.ObjectId, following: Types.ObjectId): Promise<boolean> {
-    return (await Follow.exists({ follower, following })) !== null;
+  async exists(
+    follower: Types.ObjectId,
+    following: Types.ObjectId,
+    session?: ClientSession | null,
+  ): Promise<boolean> {
+    const query = Follow.exists({ follower, following });
+    return (await (session ? query.session(session) : query)) !== null;
   },
 
   // fetching limit + 1 rows so service can determine if there are more rows to fetch or pages exists

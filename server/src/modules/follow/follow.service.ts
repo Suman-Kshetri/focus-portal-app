@@ -5,6 +5,7 @@ import { followRepository, type FollowRow } from "./follow.repository.js";
 import type { ListQuery } from "./follow.validaton.js";
 import { UserProfileResponseDto } from "../user/dto/user-response.dto.js";
 import { notificationService } from "../notification/notification.service.js";
+import { withTransaction } from "../../db/transaction.js";
 
 const toPage = (rows: FollowRow[], limit: number) => {
   const hasMore = rows.length > limit;
@@ -35,12 +36,12 @@ export const followService = {
       throw new ApiError(400, "You cannot follow yourself");
     }
 
-    const created = await followRepository.create(me._id, targetUser._id);
-
-    if (created) {
-      await userService.adjustFollowersCounts(me._id, targetUser._id, 1);
-      await notificationService.notifyFollow(me._id, targetUser._id);
-    }
+    await withTransaction(async (session) => {
+      if (await followRepository.exists(me._id, targetUser._id, session)) return;
+      await followRepository.create(me._id, targetUser._id, session);
+      await userService.adjustFollowersCounts(me._id, targetUser._id, 1, session);
+      await notificationService.notifyFollow(me._id, targetUser._id, session);
+    });
     return { following: true };
   },
 
@@ -54,11 +55,12 @@ export const followService = {
       throw new ApiError(404, "Users not found");
     }
 
-    const removed = await followRepository.remove(me._id, targetUser._id);
-    if (removed) {
-      await userService.adjustFollowersCounts(me._id, targetUser._id, -1);
-      await notificationService.removeFollow(me._id, targetUser._id);
-    }
+    await withTransaction(async (session) => {
+      const removed = await followRepository.remove(me._id, targetUser._id, session);
+      if (!removed) return;
+      await userService.adjustFollowersCounts(me._id, targetUser._id, -1, session);
+      await notificationService.removeFollow(me._id, targetUser._id, session);
+    });
     return { following: false };
   },
 

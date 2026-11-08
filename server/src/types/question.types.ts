@@ -14,12 +14,13 @@ export interface PageResult<T> {
   nextCursor: string | null;
 }
 
-/** Populated author as returned by `.populate('author', 'username fullName avatar')`. */
+/** Populated author as returned by `.populate('author', 'username firstName lastName profilePicture')`. */
 export interface LeanAuthor {
   _id: Types.ObjectId;
   username: string;
-  fullName: string;
-  avatar: string;
+  firstName: string;
+  lastName: string;
+  profilePicture: string;
 }
 
 export interface QuestionRecord {

@@ -1,7 +1,8 @@
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const USER_QUOTA_BYTES = 100 * 1024 * 1024;
-/** Stays under the default 100kb limit of express.json(), even after JSON escaping. */
 export const MAX_EDIT_BYTES = 80 * 1024;
+/** Worst-case JSON escaping is six bytes per input byte, plus room for the envelope. */
+export const MAX_EDIT_REQUEST_BYTES = MAX_EDIT_BYTES * 6 + 16 * 1024;
 
 export const MIME = {
   pdf: "application/pdf",

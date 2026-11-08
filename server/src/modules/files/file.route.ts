@@ -1,6 +1,7 @@
 import express from "express";
 import { authenticate } from "../../common/middlewares/authenticate.js";
 import {
+  cancelUpload,
   completeUpload,
   createFile,
   createUploadUrl,
@@ -21,6 +22,7 @@ const filesRoute: express.Router = express.Router();
 filesRoute.use(authenticate);
 
 filesRoute.post("/upload-url", createUploadUrl);
+filesRoute.delete("/upload/:id", cancelUpload);
 filesRoute.post("/create", createFile);
 
 filesRoute.get("/folders/:folderId/files", listFiles);

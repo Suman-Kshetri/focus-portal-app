@@ -15,6 +15,7 @@ import type {
   ListQuestionsQuery,
   UpdateQuestionInput,
 } from "./question.validator.js";
+import { withTransaction } from "../../db/transaction.js";
 
 const notFound = () => new ApiError(404, "Question not found");
 
@@ -38,8 +39,9 @@ export const questionService = {
   async getById(viewer: Viewer, id: string): Promise<QuestionDTO> {
     const record = await questionRepository.findRecordById(id);
     if (!record) throw notFound();
-    const votes = await voteRepository.findForTargets(viewer.id, "Question", [id]);
-    return toQuestionDTO(record, votes.get(id) ?? 0);
+    const canonicalId = record._id.toString();
+    const votes = await voteRepository.findForTargets(viewer.id, "Question", [canonicalId]);
+    return toQuestionDTO(record, votes.get(canonicalId) ?? 0);
   },
 
   async list(viewer: Viewer, query: ListQuestionsQuery): Promise<PageResult<QuestionDTO>> {
@@ -134,21 +136,21 @@ export const questionService = {
       throw new ApiError(403, "You can only delete your own questions");
     }
 
-    const answerIds = await answerRepository.idsByQuestion(id);
+    await withTransaction(async (session) => {
+      const current = await questionRepository.findDocById(id, session);
+      if (!current) throw notFound();
+      const canonicalId = current._id.toString();
+      const answerIds = await answerRepository.idsByQuestion(canonicalId, session);
 
-    // Delete the question first so it vanishes from feeds immediately; the cascade is
-    // best-effort (orphans are unreachable because every query goes through the question).
-    await questionRepository.deleteById(id);
-    const cascade = await Promise.allSettled([
-      answerRepository.deleteByQuestion(id),
-      voteRepository.deleteForTargets("Answer", answerIds),
-      voteRepository.deleteForTargets("Question", [id]),
-      deleteImagesByUrl(question.images),
-      notificationService.removeForContent("question", question._id),
-    ]);
-    for (const result of cascade) {
-      if (result.status === "rejected")
-        console.error("Question cascade delete failed:", result.reason);
-    }
+      await answerRepository.deleteByQuestion(canonicalId, session);
+      await voteRepository.deleteForTargets("Answer", answerIds, session);
+      await voteRepository.deleteForTargets("Question", [canonicalId], session);
+      await notificationService.removeForContent("question", current._id, session);
+      const deleted = await questionRepository.deleteById(canonicalId, session);
+      if (deleted.deletedCount !== 1) throw notFound();
+    });
+
+    // Images are outside MongoDB; remove them only after the database cascade commits.
+    await deleteImagesByUrl(question.images);
   },
 };

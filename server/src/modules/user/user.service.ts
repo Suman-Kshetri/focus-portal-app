@@ -1,4 +1,4 @@
-import type { Types } from "mongoose";
+import type { ClientSession, Types } from "mongoose";
 import { ApiError } from "../../common/errors/api-error.js";
 import config from "../../config/env.js";
 import { deleteImagesByUrl, publicIdFromUrl } from "../../utils/imageStorage.js";
@@ -41,9 +41,19 @@ export const userService = {
 
       // Delete replaced images, but only from this user's own folder.
       // Covers removal too, where the new value is "".
-      const replaced = changed
-        .map((key) => before[key])
-        .filter((url) => publicIdFromUrl(url)?.startsWith(`users/${userId}/`));
+      const stillReferenced = new Set(
+        IMAGE_KEYS.map((key) => user[key]).filter((url) => Boolean(url)),
+      );
+      const replaced = [
+        ...new Set(
+          changed
+            .map((key) => before[key])
+            .filter(
+              (url) =>
+                publicIdFromUrl(url)?.startsWith(`users/${userId}/`) && !stillReferenced.has(url),
+            ),
+        ),
+      ];
       await deleteImagesByUrl(replaced);
 
       return CurrentUserResponseDto(user);
@@ -56,11 +66,21 @@ export const userService = {
     }
   },
 
+  async deleteUnusedImage(userId: string, url: string) {
+    if (!isOwnImage(url, userId)) throw new ApiError(400, "Invalid image URL");
+    const user = orNotFound(await userRepository.findById(userId));
+    if (user.profilePicture === url || user.bannerImage === url) {
+      throw new ApiError(409, "Image is still in use");
+    }
+    await deleteImagesByUrl([url]);
+  },
+
   async adjustFollowersCounts(
     followerId: Types.ObjectId,
     followingId: Types.ObjectId,
     delta: 1 | -1,
+    session?: ClientSession | null,
   ) {
-    await userRepository.adjustFollowersCounts(followerId, followingId, delta);
+    await userRepository.adjustFollowersCounts(followerId, followingId, delta, session);
   },
 };

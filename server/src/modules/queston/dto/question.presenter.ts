@@ -13,8 +13,8 @@ const toAuthorDTO = (author: LeanAuthor | null): AuthorDTO | null =>
     ? {
         id: author._id.toString(),
         username: author.username,
-        fullName: author.fullName,
-        avatar: author.avatar,
+        fullName: [author.firstName, author.lastName].filter(Boolean).join(" "),
+        avatar: author.profilePicture,
       }
     : null; // author account was deleted
 

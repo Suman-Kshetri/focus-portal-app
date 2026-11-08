@@ -1,4 +1,4 @@
-import type { Types } from "mongoose";
+import type { ClientSession, Types } from "mongoose";
 import { User } from "./user.model.js";
 
 export interface NewUser {
@@ -39,10 +39,26 @@ export const userRepository = {
     followerId: Types.ObjectId,
     followingId: Types.ObjectId,
     delta: 1 | -1,
+    session?: ClientSession | null,
   ) => {
-    await Promise.all([
-      User.updateOne({ _id: followerId }, { $inc: { followingCount: delta } }),
-      User.updateOne({ _id: followingId }, { $inc: { followersCount: delta } }),
-    ]);
+    const updateFollower = () =>
+      User.updateOne(
+        { _id: followerId },
+        { $inc: { followingCount: delta } },
+        session ? { session } : {},
+      );
+    const updateFollowing = () =>
+      User.updateOne(
+        { _id: followingId },
+        { $inc: { followersCount: delta } },
+        session ? { session } : {},
+      );
+
+    if (session) {
+      await updateFollower();
+      await updateFollowing();
+      return;
+    }
+    await Promise.all([updateFollower(), updateFollowing()]);
   },
 };

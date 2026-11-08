@@ -23,11 +23,80 @@ export const fileRepository = {
   inFolders: (owner: string, folders: Types.ObjectId[]) =>
     StoredFile.find({ owner, folder: { $in: folders } }),
   stalePending: (owner: string, before: Date) =>
-    StoredFile.find({ owner, status: "pending", createdAt: { $lt: before } }),
+    StoredFile.find({
+      owner,
+      $or: [
+        { status: "pending", createdAt: { $lt: before } },
+        { status: "deleting", updatedAt: { $lt: before } },
+      ],
+    }),
+  claimStalePending: (owner: string, id: Types.ObjectId, before: Date) =>
+    StoredFile.findOneAndUpdate(
+      {
+        _id: id,
+        owner,
+        $or: [
+          { status: "pending", createdAt: { $lt: before } },
+          { status: "deleting", updatedAt: { $lt: before } },
+        ],
+      },
+      { $set: { status: "deleting" } },
+      { new: true },
+    )
+      .lean()
+      .exec(),
+  releaseCleanup: (owner: string, id: Types.ObjectId) =>
+    StoredFile.updateOne({ _id: id, owner, status: "deleting" }, { $set: { status: "pending" } }),
+  markReady: (
+    owner: string,
+    id: Types.ObjectId,
+    update: { key?: string; size?: number; uploadKey?: string; uploadUrlExpiresAt?: Date },
+  ) =>
+    StoredFile.findOneAndUpdate(
+      { _id: id, owner, status: "pending" },
+      { $set: { status: "ready", ...update } },
+      { new: true },
+    )
+      .lean()
+      .exec(),
+  markCancelled: (owner: string, id: Types.ObjectId, uploadUrlExpiresAt: Date) =>
+    StoredFile.findOneAndUpdate(
+      { _id: id, owner, status: { $in: ["pending", "ready"] } },
+      { $set: { status: "cancelled", uploadUrlExpiresAt } },
+      { new: true },
+    )
+      .lean()
+      .exec(),
+  cancelMany: (owner: string, ids: Types.ObjectId[]) =>
+    StoredFile.updateMany({ owner, _id: { $in: ids } }, { $set: { status: "cancelled" } }),
+  expiredUploadArtifacts: (owner: string, now: Date) =>
+    StoredFile.find({
+      owner,
+      status: { $in: ["ready", "cancelled"] },
+      uploadUrlExpiresAt: { $ne: null, $lte: now },
+    }),
+  clearUploadKeys: (owner: string, ids: Types.ObjectId[]) =>
+    StoredFile.updateMany(
+      { owner, _id: { $in: ids } },
+      { $unset: { uploadKey: "", uploadUrlExpiresAt: "" } },
+    ),
+  commitEdit: (owner: string, id: Types.ObjectId, oldKey: string, key: string, size: number) =>
+    StoredFile.findOneAndUpdate(
+      { _id: id, owner, status: "ready", key: oldKey },
+      { $set: { key, size } },
+      { new: true },
+    )
+      .lean()
+      .exec(),
   async usedBytes(owner: string): Promise<number> {
     // aggregate() does not cast strings to ObjectId on its own
     const [row] = await StoredFile.aggregate<{ total: number }>([
-      { $match: { owner: new Types.ObjectId(owner) } },
+      {
+        $match: {
+          owner: new Types.ObjectId(owner),
+          status: { $in: ["pending", "ready"] },
+        },
+      },
       { $group: { _id: null, total: { $sum: "$size" } } },
     ]);
     return row?.total ?? 0;

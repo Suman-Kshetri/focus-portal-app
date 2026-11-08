@@ -12,6 +12,11 @@ export async function completeUpload(req: Request, res: Response) {
   ok(res, await fileService.completeUpload(getUserId(req), getParamId(req)));
 }
 
+export async function cancelUpload(req: Request, res: Response) {
+  await fileService.cancelUpload(getUserId(req), getParamId(req));
+  ok(res, null);
+}
+
 export async function createFile(req: Request, res: Response) {
   const input = schema.createFileBody.parse(req.body);
   ok(res, await fileService.create(getUserId(req), input), 201);

@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -8,7 +9,7 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import config from "../config/env.js";
 
-const URL_TTL_SECONDS = 300;
+export const UPLOAD_URL_TTL_SECONDS = 300;
 
 let client: S3Client | undefined;
 
@@ -36,7 +37,7 @@ export function presignUpload(key: string, mimeType: string, size: number) {
     ContentLength: size,
   });
   return getSignedUrl(s3(), command, {
-    expiresIn: URL_TTL_SECONDS,
+    expiresIn: UPLOAD_URL_TTL_SECONDS,
     signableHeaders: new Set(["content-type", "content-length"]),
   });
 }
@@ -48,12 +49,31 @@ export function presignGet(key: string, fileName: string, inline: boolean) {
     Key: key,
     ResponseContentDisposition: `${disposition}; filename*=UTF-8''${encodeURIComponent(fileName)}`,
   });
-  return getSignedUrl(s3(), command, { expiresIn: URL_TTL_SECONDS });
+  return getSignedUrl(s3(), command, { expiresIn: UPLOAD_URL_TTL_SECONDS });
 }
 
 export async function putObject(key: string, body: Buffer, mimeType: string) {
   await s3().send(
     new PutObjectCommand({ Bucket: bucket(), Key: key, Body: body, ContentType: mimeType }),
+  );
+}
+
+export async function copyObject(
+  sourceKey: string,
+  destinationKey: string,
+  mimeType: string,
+  etag?: string,
+) {
+  const source = [bucket(), ...sourceKey.split("/")].map(encodeURIComponent).join("/");
+  await s3().send(
+    new CopyObjectCommand({
+      Bucket: bucket(),
+      Key: destinationKey,
+      CopySource: source,
+      ContentType: mimeType,
+      MetadataDirective: "REPLACE",
+      ...(etag ? { CopySourceIfMatch: etag } : {}),
+    }),
   );
 }
 
@@ -66,7 +86,7 @@ export async function getObject(key: string): Promise<Buffer> {
 export async function headObject(key: string) {
   try {
     const head = await s3().send(new HeadObjectCommand({ Bucket: bucket(), Key: key }));
-    return { size: head.ContentLength ?? 0, mimeType: head.ContentType ?? "" };
+    return { size: head.ContentLength ?? 0, mimeType: head.ContentType ?? "", etag: head.ETag };
   } catch (error) {
     const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
     if (status === 404) return null;

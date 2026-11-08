@@ -4,6 +4,7 @@ import { FilesError } from "./files.errors.js";
 import { fileRepository, folderRepository } from "./files.repository.js";
 import { USER_QUOTA_BYTES } from "./files.types.js";
 import { deleteObjects } from "../../lib/tigris.js";
+import { withDriveLock } from "./files.lock.js";
 
 async function requireFolder(owner: string, id: string) {
   const folder = await folderRepository.findOwned(owner, id);
@@ -15,7 +16,7 @@ async function requireFolder(owner: string, id: string) {
 async function pathTo(owner: string, id: string) {
   const path: { id: string; name: string }[] = [];
   const seen = new Set<string>();
-  let currentId: string | null = id;
+  let currentId: string | null = new Types.ObjectId(id).toString();
   while (currentId && !seen.has(currentId)) {
     seen.add(currentId);
     const folder: Awaited<ReturnType<typeof requireFolder>> = await requireFolder(owner, currentId);
@@ -42,44 +43,69 @@ export const folderService = {
   },
 
   async create(owner: string, folderName: string, parentFolder: string | null) {
-    if (parentFolder) await requireFolder(owner, parentFolder);
-    return folderRepository.create(owner, folderName, parentFolder);
+    return withDriveLock(owner, async () => {
+      if (parentFolder) await requireFolder(owner, parentFolder);
+      return folderRepository.create(owner, folderName, parentFolder);
+    });
   },
 
   async rename(owner: string, id: string, folderName: string) {
-    const folder = await requireFolder(owner, id);
-    folder.folderName = folderName;
-    return folder.save();
+    return withDriveLock(owner, async () => {
+      const folder = await requireFolder(owner, id);
+      folder.folderName = folderName;
+      return folder.save();
+    });
   },
 
   async move(owner: string, id: string, newParentId: string | null) {
-    const folder = await requireFolder(owner, id);
-    if (newParentId) {
-      const targetPath = await pathTo(owner, newParentId);
-      if (targetPath.some((step) => step.id === id)) {
-        throw new FilesError(400, "Cannot move a folder into itself or its subfolder");
+    return withDriveLock(owner, async () => {
+      const folder = await requireFolder(owner, id);
+      if (newParentId) {
+        const targetPath = await pathTo(owner, newParentId);
+        if (targetPath.some((step) => step.id === folder._id.toString())) {
+          throw new FilesError(400, "Cannot move a folder into itself or its subfolder");
+        }
       }
-    }
-    folder.parentFolder = newParentId ? new Types.ObjectId(newParentId) : null;
-    return folder.save();
+      folder.parentFolder = newParentId ? new Types.ObjectId(newParentId) : null;
+      return folder.save();
+    });
   },
 
   async remove(owner: string, id: string) {
-    const root = await requireFolder(owner, id);
-    const folderIds: Types.ObjectId[] = [root._id];
-    let level: Types.ObjectId[] = [root._id];
-    while (level.length) {
-      level = await folderRepository.childIds(owner, level);
-      folderIds.push(...level);
-    }
-    const files = await fileRepository.inFolders(owner, folderIds);
-    // Storage first: if it fails, the records remain and the delete can be retried.
-    await deleteObjects(files.map((file) => file.key));
-    await fileRepository.deleteMany(
-      owner,
-      files.map((file) => file._id),
-    );
-    await folderRepository.deleteMany(owner, folderIds);
+    return withDriveLock(owner, async () => {
+      const root = await requireFolder(owner, id);
+      const folderIds: Types.ObjectId[] = [root._id];
+      const seen = new Set([root._id.toString()]);
+      let level: Types.ObjectId[] = [root._id];
+      while (level.length) {
+        const children = await folderRepository.childIds(owner, level);
+        level = children.filter((childId) => !seen.has(childId.toString()));
+        for (const childId of level) seen.add(childId.toString());
+        folderIds.push(...level);
+      }
+      const files = await fileRepository.inFolders(owner, folderIds);
+      const keys = [
+        ...new Set(
+          files.flatMap((file) => [file.key, ...(file.uploadKey ? [file.uploadKey] : [])]),
+        ),
+      ];
+      // Storage first: if it fails, the records remain and the delete can be retried.
+      await deleteObjects(keys);
+
+      const now = Date.now();
+      const keepTombstones: Types.ObjectId[] = [];
+      const removable: Types.ObjectId[] = [];
+      for (const file of files) {
+        const urlStillValid =
+          Boolean(file.uploadKey) &&
+          Boolean(file.uploadUrlExpiresAt) &&
+          file.uploadUrlExpiresAt!.getTime() > now;
+        (urlStillValid ? keepTombstones : removable).push(file._id);
+      }
+      if (keepTombstones.length) await fileRepository.cancelMany(owner, keepTombstones);
+      if (removable.length) await fileRepository.deleteMany(owner, removable);
+      await folderRepository.deleteMany(owner, folderIds);
+    });
   },
 
   path: pathTo,

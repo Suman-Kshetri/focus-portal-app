@@ -1,3 +1,4 @@
+import { Types, type ClientSession } from "mongoose";
 import { Vote, type VoteTargetType } from "./vote.model.js";
 import type { VoteState, VoteValue } from "../../types/question.types.js";
 
@@ -14,16 +15,21 @@ export const voteRepository = {
     targetType: VoteTargetType,
     target: string,
     value: VoteValue,
+    session?: ClientSession | null,
   ): Promise<VoteState> => {
     const run = () =>
       Vote.findOneAndUpdate(
         { user, targetType, target },
         { $set: { value } },
-        { upsert: true, new: false },
+        { upsert: true, new: false, ...(session ? { session } : {}) },
       )
         .lean()
         .exec();
 
+    if (session) {
+      const previous = await run();
+      return (previous?.value as VoteValue | undefined) ?? 0;
+    }
     try {
       const previous = await run();
       return (previous?.value as VoteValue | undefined) ?? 0;
@@ -35,8 +41,14 @@ export const voteRepository = {
   },
 
   /** Removes the viewer's vote and returns what it was (0 if there was none). */
-  remove: async (user: string, targetType: VoteTargetType, target: string): Promise<VoteState> => {
-    const previous = await Vote.findOneAndDelete({ user, targetType, target }).lean().exec();
+  remove: async (
+    user: string,
+    targetType: VoteTargetType,
+    target: string,
+    session?: ClientSession | null,
+  ): Promise<VoteState> => {
+    const query = Vote.findOneAndDelete({ user, targetType, target }).lean();
+    const previous = await (session ? query.session(session) : query).exec();
     return (previous?.value as VoteValue | undefined) ?? 0;
   },
 
@@ -50,7 +62,7 @@ export const voteRepository = {
     const votes = await Vote.find({
       user,
       targetType,
-      target: { $in: targets },
+      target: { $in: targets.map((target) => new Types.ObjectId(target)) },
     })
       .select("target value")
       .lean()
@@ -58,8 +70,18 @@ export const voteRepository = {
     return new Map(votes.map((vote) => [vote.target.toString(), vote.value as VoteValue]));
   },
 
-  deleteForTargets: (targetType: VoteTargetType, targets: string[]) =>
+  deleteForTargets: (
+    targetType: VoteTargetType,
+    targets: string[],
+    session?: ClientSession | null,
+  ) =>
     targets.length === 0
       ? Promise.resolve()
-      : Vote.deleteMany({ targetType, target: { $in: targets } }).exec(),
+      : Vote.deleteMany(
+          {
+            targetType,
+            target: { $in: targets.map((target) => new Types.ObjectId(target)) },
+          },
+          session ? { session } : {},
+        ).exec(),
 };

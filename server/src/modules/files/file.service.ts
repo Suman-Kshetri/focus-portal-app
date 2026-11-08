@@ -7,15 +7,19 @@ import { StoredFile } from "./files.model.js";
 import { fileRepository, folderRepository } from "./files.repository.js";
 import { fileTypeOf, isEditable, MAX_EDIT_BYTES, MIME, USER_QUOTA_BYTES } from "./files.types.js";
 import {
+  copyObject,
   deleteObjects,
   getObject,
   headObject,
   presignGet,
   presignUpload,
   putObject,
+  UPLOAD_URL_TTL_SECONDS,
 } from "../../lib/tigris.js";
+import { withDriveLock } from "./files.lock.js";
 
 const STALE_PENDING_MS = 60 * 60 * 1000;
+const UPLOAD_URL_TTL_MS = UPLOAD_URL_TTL_SECONDS * 1000;
 
 // Keys never contain user input, so rename and move don't touch storage.
 const newKey = (owner: string) => `users/${owner}/${randomUUID()}`;
@@ -38,7 +42,17 @@ async function requireSpace(owner: string, extraBytes: number) {
   }
 }
 
-export function toFileDto(file: Awaited<ReturnType<typeof requireFile>>) {
+interface FileDtoSource {
+  _id: Types.ObjectId;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  folder?: Types.ObjectId | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export function toFileDto(file: FileDtoSource) {
   const { _id, fileName, mimeType, size, folder, createdAt, updatedAt } = file;
   const type = fileTypeOf(mimeType);
   return {
@@ -47,21 +61,78 @@ export function toFileDto(file: Awaited<ReturnType<typeof requireFile>>) {
     type,
     mimeType,
     size,
-    folder,
+    folder: folder ?? null,
     editable: isEditable(type) && size <= MAX_EDIT_BYTES,
     createdAt,
     updatedAt,
   };
 }
 
-async function purgeStaleUploads(owner: string) {
-  const stale = await fileRepository.stalePending(owner, new Date(Date.now() - STALE_PENDING_MS));
-  if (!stale.length) return;
-  await deleteObjects(stale.map((file) => file.key));
-  await fileRepository.deleteMany(
-    owner,
-    stale.map((file) => file._id),
-  );
+const objectKeys = (
+  files: { key: string; uploadKey?: string | null; status?: string }[],
+): string[] => {
+  const keys = files.flatMap((file) => {
+    const values = [file.key];
+    if (file.uploadKey) values.push(file.uploadKey);
+    return values;
+  });
+  return [...new Set(keys)];
+};
+
+const deleteBestEffort = async (keys: string[]) => {
+  try {
+    await deleteObjects([...new Set(keys)]);
+  } catch (error) {
+    console.error("[files] failed to clean up storage objects", error);
+  }
+};
+
+async function purgeUploadArtifacts(owner: string, now: Date) {
+  const staleBefore = new Date(now.getTime() - STALE_PENDING_MS);
+  const stale = await fileRepository.stalePending(owner, staleBefore);
+  const claimed = [];
+  for (const candidate of stale) {
+    const file = await fileRepository.claimStalePending(owner, candidate._id, staleBefore);
+    if (file) claimed.push(file);
+  }
+  if (claimed.length) {
+    try {
+      await deleteObjects(objectKeys(claimed));
+      await fileRepository.deleteMany(
+        owner,
+        claimed.map((file) => file._id),
+      );
+    } catch (error) {
+      await Promise.allSettled(
+        claimed.map((file) => fileRepository.releaseCleanup(owner, file._id)),
+      );
+      throw error;
+    }
+  }
+
+  const expired = await fileRepository.expiredUploadArtifacts(owner, now);
+  if (!expired.length) return;
+
+  const cancelled = expired.filter((file) => file.status === "cancelled");
+  const ready = expired.filter((file) => file.status === "ready");
+  await deleteObjects([
+    ...new Set([
+      ...objectKeys(cancelled),
+      ...ready.flatMap((file) => (file.uploadKey ? [file.uploadKey] : [])),
+    ]),
+  ]);
+  if (cancelled.length) {
+    await fileRepository.deleteMany(
+      owner,
+      cancelled.map((file) => file._id),
+    );
+  }
+  if (ready.length) {
+    await fileRepository.clearUploadKeys(
+      owner,
+      ready.map((file) => file._id),
+    );
+  }
 }
 
 async function blankWorkbook(): Promise<Buffer> {
@@ -75,31 +146,92 @@ export const fileService = {
     owner: string,
     input: { fileName: string; mimeType: string; size: number; folder: string | null },
   ) {
-    await requireTargetFolder(owner, input.folder);
-    await purgeStaleUploads(owner);
-    await requireSpace(owner, input.size);
+    return withDriveLock(owner, async () => {
+      await requireTargetFolder(owner, input.folder);
+      const now = new Date();
+      await purgeUploadArtifacts(owner, now);
+      await requireSpace(owner, input.size);
 
-    const key = newKey(owner);
-    const uploadUrl = await presignUpload(key, input.mimeType, input.size);
-    const file = await StoredFile.create({ ...input, owner, key });
-    return { fileId: file._id, uploadUrl };
+      const key = newKey(owner);
+      const uploadKey = newKey(owner);
+      const uploadUrlExpiresAt = new Date(now.getTime() + UPLOAD_URL_TTL_MS);
+      const uploadUrl = await presignUpload(uploadKey, input.mimeType, input.size);
+      const file = await StoredFile.create({
+        ...input,
+        owner,
+        key,
+        uploadKey,
+        uploadUrlExpiresAt,
+      });
+      return { fileId: file._id, uploadUrl };
+    });
   },
 
   async completeUpload(owner: string, id: string) {
-    const file = await fileRepository.findOwned(owner, id);
-    if (!file) throw new FilesError(404, "File not found");
-    if (file.status === "ready") return toFileDto(file);
+    return withDriveLock(owner, async () => {
+      const file = await fileRepository.findOwned(owner, id);
+      if (!file) throw new FilesError(404, "File not found");
+      if (file.status === "ready") return toFileDto(file);
+      if (file.status !== "pending") {
+        if (file.status === "cancelled") await deleteBestEffort(objectKeys([file]));
+        throw new FilesError(404, "File not found");
+      }
 
-    const object = await headObject(file.key);
-    if (!object) throw new FilesError(409, "Upload has not finished");
-    if (object.size !== file.size || object.mimeType !== file.mimeType) {
-      await deleteObjects([file.key]);
-      await file.deleteOne();
-      throw new FilesError(400, "Uploaded file does not match the request");
-    }
-    file.status = "ready";
-    await file.save();
-    return toFileDto(file);
+      await requireTargetFolder(owner, file.folder ? String(file.folder) : null);
+      const sourceKey = file.uploadKey ?? file.key;
+      const object = await headObject(sourceKey);
+      if (!object) throw new FilesError(409, "Upload has not finished");
+      if (object.size !== file.size || object.mimeType !== file.mimeType) {
+        await deleteObjects([sourceKey]);
+        await fileRepository.markCancelled(
+          owner,
+          file._id,
+          new Date(Date.now() + UPLOAD_URL_TTL_MS),
+        );
+        throw new FilesError(400, "Uploaded file does not match the request");
+      }
+
+      const destinationKey = newKey(owner);
+      await copyObject(sourceKey, destinationKey, file.mimeType, object.etag);
+      const updated = await fileRepository.markReady(owner, file._id, {
+        key: destinationKey,
+        size: object.size,
+        ...(!file.uploadKey
+          ? {
+              uploadKey: sourceKey,
+              uploadUrlExpiresAt: new Date(Date.now() + UPLOAD_URL_TTL_MS),
+            }
+          : {}),
+      });
+      if (!updated) {
+        await deleteBestEffort([destinationKey]);
+        throw new FilesError(409, "Upload is no longer pending");
+      }
+
+      // The signed URL still points at sourceKey until it expires. The ready record retains
+      // uploadKey so any late replay is cleaned without changing the published key.
+      await deleteBestEffort([sourceKey]);
+      return toFileDto(updated);
+    });
+  },
+
+  async cancelUpload(owner: string, id: string) {
+    return withDriveLock(owner, async () => {
+      const file = await fileRepository.findOwned(owner, id);
+      if (!file) throw new FilesError(404, "File not found");
+      if (file.status === "ready") {
+        throw new FilesError(409, "Upload is already complete");
+      }
+      if (file.status === "deleting") return;
+
+      const now = Date.now();
+      const expiresAt =
+        file.uploadUrlExpiresAt && file.uploadUrlExpiresAt.getTime() > now
+          ? file.uploadUrlExpiresAt
+          : new Date(now + UPLOAD_URL_TTL_MS);
+      await fileRepository.markCancelled(owner, file._id, expiresAt);
+      await deleteBestEffort(objectKeys([file]));
+    });
   },
 
   async create(
@@ -111,30 +243,37 @@ export const fileService = {
       folder: string | null;
     },
   ) {
-    const { type, folder } = input;
-    await requireTargetFolder(owner, folder);
+    return withDriveLock(owner, async () => {
+      const { type, folder } = input;
+      await requireTargetFolder(owner, folder);
 
-    const base = input.fileName.replace(/\.(md|txt|xlsx)$/i, "");
-    const fileName = `${base}.${type}`;
-    if (await fileRepository.findByName(owner, folder, fileName)) {
-      throw new FilesError(409, "A file with this name already exists here");
-    }
+      const base = input.fileName.replace(/\.(md|txt|xlsx)$/i, "");
+      const fileName = `${base}.${type}`;
+      if (await fileRepository.findByName(owner, folder, fileName)) {
+        throw new FilesError(409, "A file with this name already exists here");
+      }
 
-    const body = type === "xlsx" ? await blankWorkbook() : Buffer.from(input.content, "utf-8");
-    await requireSpace(owner, body.length);
+      const body = type === "xlsx" ? await blankWorkbook() : Buffer.from(input.content, "utf-8");
+      await requireSpace(owner, body.length);
 
-    const key = newKey(owner);
-    await putObject(key, body, MIME[type]);
-    const file = await StoredFile.create({
-      owner,
-      folder,
-      fileName,
-      mimeType: MIME[type],
-      size: body.length,
-      key,
-      status: "ready",
+      const key = newKey(owner);
+      await putObject(key, body, MIME[type]);
+      try {
+        const file = await StoredFile.create({
+          owner,
+          folder,
+          fileName,
+          mimeType: MIME[type],
+          size: body.length,
+          key,
+          status: "ready",
+        });
+        return toFileDto(file);
+      } catch (error) {
+        await deleteBestEffort([key]);
+        throw error;
+      }
     });
-    return toFileDto(file);
   },
 
   async list(owner: string, folder: string | null) {
@@ -165,35 +304,55 @@ export const fileService = {
   },
 
   async edit(owner: string, id: string, content: string) {
-    const file = await requireFile(owner, id);
-    if (!isEditable(fileTypeOf(file.mimeType))) {
-      throw new FilesError(403, "This file type is not editable");
-    }
-    const body = Buffer.from(content, "utf-8");
-    await requireSpace(owner, body.length - file.size);
-    await putObject(file.key, body, file.mimeType);
-    file.size = body.length;
-    await file.save();
-    return toFileDto(file);
+    return withDriveLock(owner, async () => {
+      const file = await requireFile(owner, id);
+      if (!isEditable(fileTypeOf(file.mimeType))) {
+        throw new FilesError(403, "This file type is not editable");
+      }
+      const body = Buffer.from(content, "utf-8");
+      await requireSpace(owner, body.length - file.size);
+
+      const key = newKey(owner);
+      await putObject(key, body, file.mimeType);
+      let updated;
+      try {
+        updated = await fileRepository.commitEdit(owner, file._id, file.key, key, body.length);
+      } catch (error) {
+        await deleteBestEffort([key]);
+        throw error;
+      }
+      if (!updated) {
+        await deleteBestEffort([key]);
+        throw new FilesError(409, "File changed while saving, please retry");
+      }
+      await deleteBestEffort([file.key]);
+      return toFileDto(updated);
+    });
   },
 
   async move(owner: string, id: string, folderId: string | null) {
-    const file = await requireFile(owner, id);
-    await requireTargetFolder(owner, folderId);
-    file.folder = folderId ? new Types.ObjectId(folderId) : null;
-    await file.save();
-    return toFileDto(file);
+    return withDriveLock(owner, async () => {
+      const file = await requireFile(owner, id);
+      await requireTargetFolder(owner, folderId);
+      file.folder = folderId ? new Types.ObjectId(folderId) : null;
+      await file.save();
+      return toFileDto(file);
+    });
   },
 
   async rename(owner: string, id: string, requested: string) {
-    const file = await requireFile(owner, id);
-    // Keep the original extension, as the web app does.
-    const extension = /\.[^.]+$/.exec(file.fileName)?.[0] ?? "";
-    file.fileName = requested.toLowerCase().endsWith(extension.toLowerCase())
-      ? requested
-      : `${requested}${extension}`;
-    await file.save();
-    return toFileDto(file);
+    return withDriveLock(owner, async () => {
+      const file = await requireFile(owner, id);
+      // Keep the original extension, as the web app does.
+      const extension = /\.[^.]+$/.exec(file.fileName)?.[0] ?? "";
+      const fileName = requested.toLowerCase().endsWith(extension.toLowerCase())
+        ? requested
+        : `${requested}${extension}`;
+      if (fileName.length > 200) throw new FilesError(400, "File name is too long");
+      file.fileName = fileName;
+      await file.save();
+      return toFileDto(file);
+    });
   },
 
   async url(owner: string, id: string, mode: "view" | "download") {
@@ -206,8 +365,19 @@ export const fileService = {
   },
 
   async remove(owner: string, id: string) {
-    const file = await requireFile(owner, id);
-    await deleteObjects([file.key]);
-    await file.deleteOne();
+    return withDriveLock(owner, async () => {
+      const file = await requireFile(owner, id);
+      await deleteObjects(objectKeys([file]));
+      if (file.uploadKey) {
+        const now = Date.now();
+        const expiresAt =
+          file.uploadUrlExpiresAt && file.uploadUrlExpiresAt.getTime() > now
+            ? file.uploadUrlExpiresAt
+            : new Date(now + UPLOAD_URL_TTL_MS);
+        await fileRepository.markCancelled(owner, file._id, expiresAt);
+      } else {
+        await file.deleteOne();
+      }
+    });
   },
 };

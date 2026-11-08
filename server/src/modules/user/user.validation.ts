@@ -21,3 +21,5 @@ export const updateProfileBody = z
   .strict();
 
 export type UpdateProfileData = z.infer<typeof updateProfileBody>;
+
+export const deleteImageBody = z.object({ url: z.string().url() }).strict();
