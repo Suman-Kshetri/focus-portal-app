@@ -1,3 +1,5 @@
+import { ApiError, SessionChangedError, type SessionSnapshot } from '@/lib/session';
+
 export type FileType = 'pdf' | 'docx' | 'xlsx' | 'md' | 'txt' | 'image';
 export type Folder = {
   _id: string;
@@ -31,8 +33,13 @@ export type FolderWithPath = {
   pathArray: PathStep[];
 };
 
+const RAW_BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://focus-portal-app.vercel.app';
+if (!__DEV__ && !/^https:\/\//i.test(RAW_BASE_URL)) {
+  throw new Error('EXPO_PUBLIC_API_URL must use HTTPS in production builds');
+}
+
 // Accepts the value with or without a trailing slash or "/api".
-const BASE_URL = `${(process.env.EXPO_PUBLIC_API_URL ?? 'https://focus-portal-app.vercel.app')
+const BASE_URL = `${RAW_BASE_URL
   .replace(/\/+$/, '')
   .replace(/\/api$/, '')}/api`;
 
@@ -40,10 +47,11 @@ type Auth = {
   getAccessToken: () => Promise<string | null>;
   /** Refreshes the session and returns the new access token, or null if signed out. */
   refreshAccessToken: () => Promise<string | null>;
+  getSessionSnapshot: () => SessionSnapshot;
+  isSessionCurrent: (snapshot: SessionSnapshot) => boolean;
 };
 
 let auth: Auth | null = null;
-let refreshing: Promise<string | null> | null = null;
 
 /** Call once at app start, before any files screen renders. */
 export function configureFilesApi(next: Auth) {
@@ -52,6 +60,11 @@ export function configureFilesApi(next: Auth) {
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   if (!auth) throw new Error('configureFilesApi() was not called');
+  const currentAuth = auth;
+  const snapshot = currentAuth.getSessionSnapshot();
+  const ensureCurrent = () => {
+    if (!currentAuth.isSessionCurrent(snapshot)) throw new SessionChangedError();
+  };
 
   const send = (token: string | null) =>
     fetch(`${BASE_URL}${path}`, {
@@ -61,18 +74,25 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+    }).catch(() => {
+      throw new ApiError(0, 'Network error');
     });
 
-  let res = await send(await auth.getAccessToken());
+  ensureCurrent();
+  const token = await currentAuth.getAccessToken();
+  ensureCurrent();
+  let res = await send(token);
   if (res.status === 401) {
-    // Share one refresh between requests that fail at the same time.
-    refreshing ??= auth.refreshAccessToken().finally(() => (refreshing = null));
-    const token = await refreshing;
+    ensureCurrent();
+    const token = await currentAuth.refreshAccessToken();
+    ensureCurrent();
     if (token) res = await send(token);
   }
 
   const json = await res.json().catch(() => null);
-  if (!res.ok || !json) throw new Error(json?.message ?? `Request failed (${res.status})`);
+  if (!res.ok || !json) {
+    throw new ApiError(res.status, json?.message ?? `Request failed (${res.status})`);
+  }
   return json.data as T;
 }
 
@@ -98,10 +118,11 @@ export const fileApi = {
     folder: string | null;
   }) => request<{ fileId: string; uploadUrl: string }>('/files/upload-url', 'POST', input),
   completeUpload: (id: string) => request<FileItem>(`/files/${id}/complete`, 'POST'),
+  cancelUpload: (id: string) => request<null>(`/files/upload/${id}`, 'DELETE'),
   create: (fileName: string, type: 'md' | 'txt' | 'xlsx', folder: string | null) =>
     request<FileItem>('/files/create', 'POST', { fileName, type, folder }),
   listInFolder: (folderId: string | null) =>
-    request<{ count: number; files: FileItem[] }>(`/files/folder/${folderId ?? 'root'}/files`),
+    request<{ count: number; files: FileItem[] }>(`/files/folders/${folderId ?? 'root'}/files`),
   get: (id: string) => request<FileItem>(`/files/${id}`),
   content: (id: string) => request<{ file: FileItem; content: string }>(`/files/${id}/content`),
   edit: (id: string, content: string) =>

@@ -9,7 +9,7 @@ export type QuestionSummary = {
   tags?: string[];
   answersCount?: number;
   votesScore?: number;
-  acceptedAnswer?: string | null;
+  acceptedAnswerId?: string | null;
   createdAt?: string;
 };
 
@@ -52,7 +52,7 @@ export function useDashboard() {
       unreadCount: unread.status === 'fulfilled' ? toCount(unread.value) : 0,
       totalLoaded: list.length,
       unanswered: list.filter((q) => (q.answersCount ?? 0) === 0).length,
-      solved: list.filter((q) => !!q.acceptedAnswer).length,
+      solved: list.filter((q) => !!q.acceptedAnswerId).length,
       recentQuestions: list.slice(0, RECENT_LIMIT),
     };
   });
