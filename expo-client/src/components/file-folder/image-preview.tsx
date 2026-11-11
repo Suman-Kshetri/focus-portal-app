@@ -17,6 +17,8 @@ export function ImagePreview({ url }: { url: string }) {
   const startY = useSharedValue(0);
   const width = useSharedValue(0);
   const height = useSharedValue(0);
+  const imageWidth = useSharedValue(0);
+  const imageHeight = useSharedValue(0);
 
   const reset = () => {
     'worklet';
@@ -25,10 +27,18 @@ export function ImagePreview({ url }: { url: string }) {
     y.value = withTiming(0);
   };
 
-  // Keeps the zoomed image from being dragged off the screen.
-  const clamp = (value: number, size: number) => {
+  // Keeps the zoomed image within the fitted image bounds on each axis.
+  const clampAxis = (
+    value: number,
+    viewport: number,
+    otherViewport: number,
+    natural: number,
+    otherNatural: number,
+  ) => {
     'worklet';
-    const limit = (size * (scale.value - 1)) / 2;
+    if (!viewport || !otherViewport || !natural || !otherNatural) return 0;
+    const fit = Math.min(viewport / natural, otherViewport / otherNatural);
+    const limit = Math.max(0, (natural * fit * scale.value - viewport) / 2);
     return Math.min(limit, Math.max(-limit, value));
   };
 
@@ -38,8 +48,28 @@ export function ImagePreview({ url }: { url: string }) {
     })
     .onUpdate((event) => {
       scale.value = Math.min(MAX_SCALE, Math.max(1, startScale.value * event.scale));
-      x.value = clamp(x.value, width.value);
-      y.value = clamp(y.value, height.value);
+      x.value = clampAxis(
+        x.value,
+        width.value,
+        height.value,
+        imageWidth.value,
+        imageHeight.value,
+      );
+      y.value = clampAxis(
+        y.value,
+        height.value,
+        width.value,
+        imageHeight.value,
+        imageWidth.value,
+      );
+    })
+    .onEnd(() => {
+      x.value = withTiming(
+        clampAxis(x.value, width.value, height.value, imageWidth.value, imageHeight.value),
+      );
+      y.value = withTiming(
+        clampAxis(y.value, height.value, width.value, imageHeight.value, imageWidth.value),
+      );
     });
 
   const pan = Gesture.Pan()
@@ -49,8 +79,20 @@ export function ImagePreview({ url }: { url: string }) {
       startY.value = y.value;
     })
     .onUpdate((event) => {
-      x.value = clamp(startX.value + event.translationX, width.value);
-      y.value = clamp(startY.value + event.translationY, height.value);
+      x.value = clampAxis(
+        startX.value + event.translationX,
+        width.value,
+        height.value,
+        imageWidth.value,
+        imageHeight.value,
+      );
+      y.value = clampAxis(
+        startY.value + event.translationY,
+        height.value,
+        width.value,
+        imageHeight.value,
+        imageWidth.value,
+      );
     });
 
   const doubleTap = Gesture.Tap()
@@ -72,6 +114,20 @@ export function ImagePreview({ url }: { url: string }) {
           onLayout={({ nativeEvent }) => {
             width.value = nativeEvent.layout.width;
             height.value = nativeEvent.layout.height;
+            x.value = clampAxis(
+              x.value,
+              width.value,
+              height.value,
+              imageWidth.value,
+              imageHeight.value,
+            );
+            y.value = clampAxis(
+              y.value,
+              height.value,
+              width.value,
+              imageHeight.value,
+              imageWidth.value,
+            );
           }}
         >
           <Animated.View style={[styles.fill, style]}>
@@ -79,7 +135,11 @@ export function ImagePreview({ url }: { url: string }) {
               source={{ uri: url }}
               style={styles.fill}
               contentFit="contain"
-              onLoad={() => setState('ready')}
+              onLoad={({ source }) => {
+                imageWidth.value = source.width;
+                imageHeight.value = source.height;
+                setState('ready');
+              }}
               onError={() => setState('failed')}
             />
           </Animated.View>

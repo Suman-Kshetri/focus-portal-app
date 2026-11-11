@@ -15,12 +15,13 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   BackHandler,
   FlatList,
   Linking,
+  Platform,
   Pressable,
   RefreshControl,
   Text,
@@ -39,7 +40,7 @@ import {
 } from '@/api/files.api';
 import { formatSize, GridItem, ListItem, nameOf, type Row } from './items';
 import { Sheet, SheetOption } from './sheet';
-import { pickAndUpload } from '@/lib/upload';
+import { pickAndUpload, reconcilePendingUploads } from '@/lib/upload';
 
 type Dialog =
   | { type: 'actions'; row: Row }
@@ -53,7 +54,13 @@ type Dialog =
 const showError = (error: unknown) =>
   Alert.alert('Files', error instanceof Error ? error.message : 'Something went wrong');
 
-export function FilesScreen({ folderId }: { folderId: string | null }) {
+type Props = {
+  folderId: string | null;
+  grid: boolean;
+  onGridChange: (grid: boolean) => void;
+};
+
+export function FilesScreen({ folderId, grid, onGridChange }: Props) {
   const [contents, setContents] = useState<FolderContents | null>(null);
   const [path, setPath] = useState<PathStep[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,34 +69,86 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [ascending, setAscending] = useState(true);
-  const [grid, setGrid] = useState(true);
   const insets = useSafeAreaInsets();
+  const dialogRef = useRef<Dialog>(null);
+  const pendingDialog = useRef<Dialog>(null);
+  const pendingAlert = useRef<(() => void) | null>(null);
+  const loadGeneration = useRef(0);
+
+  const setDialogState = (next: Dialog) => {
+    dialogRef.current = next;
+    setDialog(next);
+  };
+
+  const openDialog = (next: Dialog) => {
+    if (Platform.OS === 'ios' && dialogRef.current !== null) {
+      pendingDialog.current = next;
+      setDialogState(null);
+      return;
+    }
+    setDialogState(next);
+  };
+
+  const closeDialog = () => {
+    if (dialogRef.current !== null) setDialogState(null);
+  };
+
+  const handleSheetDismiss = () => {
+    if (pendingDialog.current) {
+      const next = pendingDialog.current;
+      pendingDialog.current = null;
+      setDialogState(next);
+      return;
+    }
+    if (pendingAlert.current) {
+      const show = pendingAlert.current;
+      pendingAlert.current = null;
+      show();
+    }
+  };
 
   const load = useCallback(async () => {
+    const generation = ++loadGeneration.current;
     setLoading(true);
     try {
       const [next, steps] = await Promise.all([
         folderApi.contents(folderId),
         folderId ? folderApi.path(folderId) : Promise.resolve([]),
       ]);
+      if (generation !== loadGeneration.current) return;
       setContents(next);
       setPath(steps);
     } catch (error) {
+      if (generation !== loadGeneration.current) return;
       showError(error);
     } finally {
-      setLoading(false);
+      if (generation === loadGeneration.current) setLoading(false);
     }
   }, [folderId]);
+
+  useEffect(
+    () => () => {
+      loadGeneration.current += 1;
+    },
+    [folderId],
+  );
 
   // Reloads when you come back from a subfolder or the editor.
   useFocusEffect(
     useCallback(() => {
-      void load();
+      let active = true;
+      void (async () => {
+        await reconcilePendingUploads().catch(() => 0);
+        if (active) await load();
+      })();
+      return () => {
+        active = false;
+      };
     }, [load]),
   );
 
   const run = async (action: () => Promise<unknown>) => {
-    setDialog(null);
+    closeDialog();
     try {
       await action();
       await load();
@@ -132,12 +191,14 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
 
   const open = (row: Row) => {
     if (row.kind === 'folder') return openFolder(row.item._id);
-    const { _id, type } = row.item;
-    if (type === 'md' || type === 'txt' || type === 'docx' || type === 'image') {
+    const { _id, type, editable } = row.item;
+    if ((type === 'md' || type === 'txt') && !editable) {
+      void openUrl(fileApi.downloadUrl(_id));
+      return;
+    }
+    if (type === 'md' || type === 'txt' || type === 'docx' || type === 'image' || type === 'pdf') {
       // Cast: the generated route types can lag behind new route files.
       router.push(`/file/${_id}` as Href);
-    } else if (type === 'pdf') {
-      void openUrl(fileApi.viewUrl(_id));
     } else {
       void openUrl(fileApi.downloadUrl(_id));
     }
@@ -145,7 +206,7 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
 
   const startRename = (row: Row) => {
     setText(nameOf(row));
-    setDialog({ type: 'rename', row });
+    openDialog({ type: 'rename', row });
   };
 
   const startMove = async (row: Row) => {
@@ -156,7 +217,7 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
         row.kind === 'folder'
           ? all.filter((f) => !f.pathArray.some((step) => step.id === row.item._id))
           : all;
-      setDialog({ type: 'move', row, targets });
+      openDialog({ type: 'move', row, targets });
     } catch (error) {
       showError(error);
     }
@@ -170,23 +231,31 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
     );
 
   const confirmDelete = (row: Row) => {
-    setDialog(null);
-    Alert.alert('Delete', `Delete "${nameOf(row)}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () =>
-          void run(() =>
-            row.kind === 'folder' ? folderApi.remove(row.item._id) : fileApi.remove(row.item._id),
-          ),
-      },
-    ]);
+    const ask = () =>
+      Alert.alert('Delete', `Delete "${nameOf(row)}"?`, [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () =>
+            void run(() =>
+              row.kind === 'folder' ? folderApi.remove(row.item._id) : fileApi.remove(row.item._id),
+            ),
+        },
+      ]);
+    pendingDialog.current = null;
+    if (Platform.OS === 'ios' && dialogRef.current !== null) {
+      pendingAlert.current = ask;
+      setDialogState(null);
+    } else {
+      setDialogState(null);
+      ask();
+    }
   };
 
   const startCreate = (type: 'new-folder' | 'new-file') => {
     setText('');
-    setDialog({ type });
+    openDialog({ type });
   };
 
   const submitText = () => {
@@ -282,7 +351,7 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
           <Pressable
             className="rounded-full p-2 active:bg-accent"
             accessibilityLabel={grid ? 'Show as list' : 'Show as grid'}
-            onPress={() => setGrid((value) => !value)}
+            onPress={() => onGridChange(!grid)}
           >
             <Icon as={grid ? List : LayoutGrid} className="size-5 text-foreground" />
           </Pressable>
@@ -311,7 +380,7 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
           <Item
             row={row}
             onOpen={() => open(row)}
-            onActions={() => setDialog({ type: 'actions', row })}
+            onActions={() => openDialog({ type: 'actions', row })}
           />
         )}
       />
@@ -321,17 +390,22 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
         style={{ bottom: insets.bottom + 20 }}
         accessibilityLabel="Add"
         disabled={uploading !== null}
-        onPress={() => setDialog({ type: 'create' })}
+        onPress={() => openDialog({ type: 'create' })}
       >
         <Icon as={Plus} className="size-7 text-primary-foreground" />
       </Pressable>
 
-      <Sheet visible={dialog?.type === 'create'} title="Add" onClose={() => setDialog(null)}>
+      <Sheet
+        visible={dialog?.type === 'create'}
+        title="Add"
+        onClose={closeDialog}
+        onDismiss={handleSheetDismiss}
+      >
         <SheetOption
           icon={Upload}
           label="Upload files"
           onPress={() => {
-            setDialog(null);
+            closeDialog();
             // Let the sheet close before the system picker opens.
             setTimeout(() => void upload(), 300);
           }}
@@ -347,7 +421,8 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
       <Sheet
         visible={dialog?.type === 'actions'}
         title={dialog?.type === 'actions' ? nameOf(dialog.row) : ''}
-        onClose={() => setDialog(null)}
+        onClose={closeDialog}
+        onDismiss={handleSheetDismiss}
       >
         {dialog?.type === 'actions' && (
           <>
@@ -363,7 +438,7 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
                 label="Download"
                 onPress={() => {
                   const { _id } = dialog.row.item;
-                  setDialog(null);
+                  closeDialog();
                   void openUrl(fileApi.downloadUrl(_id));
                 }}
               />
@@ -378,7 +453,12 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
         )}
       </Sheet>
 
-      <Sheet visible={dialog?.type === 'move'} title="Move to" onClose={() => setDialog(null)}>
+      <Sheet
+        visible={dialog?.type === 'move'}
+        title="Move to"
+        onClose={closeDialog}
+        onDismiss={handleSheetDismiss}
+      >
         {dialog?.type === 'move' && (
           <>
             <SheetOption label="My Files" onPress={() => void moveTo(dialog.row, null)} />
@@ -403,7 +483,8 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
               ? 'New file'
               : 'New folder'
         }
-        onClose={() => setDialog(null)}
+        onClose={closeDialog}
+        onDismiss={handleSheetDismiss}
       >
         <TextInput
           className={cn(
@@ -419,7 +500,7 @@ export function FilesScreen({ folderId }: { folderId: string | null }) {
           <>
             <SheetOption label="Create Markdown note" onPress={() => createFile('md')} />
             <SheetOption label="Create text file" onPress={() => createFile('txt')} />
-            <SheetOption label="Create spreadsheet" onPress={() => createFile('xlsx')} />
+            {/* <SheetOption label="Create spreadsheet" onPress={() => createFile('xlsx')} /> */}
           </>
         ) : (
           <SheetOption label="Save" onPress={submitText} />

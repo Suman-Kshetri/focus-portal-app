@@ -9,6 +9,7 @@ export function Sheet({
   title,
   centered,
   onClose,
+  onDismiss,
   children,
 }: {
   visible: boolean;
@@ -16,6 +17,7 @@ export function Sheet({
   /** Shows a dialog in the middle of the screen. Use it for anything with a text input. */
   centered?: boolean;
   onClose: () => void;
+  onDismiss?: () => void;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -27,6 +29,7 @@ export function Sheet({
       navigationBarTranslucent
       animationType={centered ? 'fade' : 'slide'}
       onRequestClose={onClose}
+      onDismiss={onDismiss}
     >
       {/* Padding by the keyboard height keeps the content above the keyboard. */}
       <KeyboardAvoidingView
