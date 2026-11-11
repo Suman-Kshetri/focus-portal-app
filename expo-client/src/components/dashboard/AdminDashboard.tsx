@@ -63,7 +63,7 @@ export function AdminDashboard({ name, avatarUrl }: { name: string; avatarUrl?: 
           label: 'Solved',
           icon: CircleCheck,
           color: '#ca3500',
-          value: questions.filter((q) => !!q.acceptedAnswer).length,
+          value: questions.filter((q) => !!q.acceptedAnswerId).length,
         },
       ]}
       action={OPEN_QA}

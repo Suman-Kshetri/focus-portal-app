@@ -7,7 +7,6 @@ import {
   Pencil,
   Settings,
   ShieldCheck,
-  type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useRef } from 'react';
 import {
@@ -19,37 +18,14 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { InfoRow } from '@/components/profile/InfoRow';
+import { Stat } from '@/components/profile/Stat';
 import { Text } from '@/components/ui/text';
 import { useMe } from '@/hooks/useMe';
 import { useThemeColors } from '@/lib/theme';
 
 const ACCENT = '#ff6900';
 const ON_ACCENT = '#0c0a09';
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <View className="flex-1 items-center py-3">
-      <Text className="text-xl font-bold">{value}</Text>
-      <Text className="text-xs uppercase tracking-wider text-muted-foreground">{label}</Text>
-    </View>
-  );
-}
-
-function InfoRow({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
-  return (
-    <View className="flex-row items-center gap-3 p-4">
-      <View className="size-10 items-center justify-center rounded-xl bg-muted">
-        <Icon size={18} color={ACCENT} />
-      </View>
-      <View className="flex-1">
-        <Text className="text-xs text-muted-foreground">{label}</Text>
-        <Text className="font-medium" numberOfLines={1}>
-          {value}
-        </Text>
-      </View>
-    </View>
-  );
-}
 
 export default function ProfileScreen() {
   const { data: user, loading, refreshing, error, refresh, retry } = useMe();

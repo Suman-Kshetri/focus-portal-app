@@ -16,6 +16,7 @@ const FLOATING_TABS = TABS.filter((t) => t.name !== 'settings');
 export default function TabsLayout() {
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{ headerShown: false }}
       tabBar={(props) => <FloatingTabBar {...props} items={FLOATING_TABS} />}
     >

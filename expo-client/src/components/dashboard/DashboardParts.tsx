@@ -96,7 +96,7 @@ export function CallToAction({ action }: { action: Action }) {
 
 function QuestionRow({ question }: { question: QuestionSummary }) {
   const colors = useThemeColors();
-  const solved = !!question.acceptedAnswer;
+  const solved = !!question.acceptedAnswerId;
   const Icon = solved ? CircleCheck : MessagesSquare;
 
   return (

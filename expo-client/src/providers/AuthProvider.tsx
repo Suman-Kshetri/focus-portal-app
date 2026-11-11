@@ -7,20 +7,19 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { GoogleOneTapSignIn, isSuccessResponse } from 'react-native-nitro-google-signin';
 import { ENDPOINTS } from '@/api/endpoints';
+import { useGoogleAuth } from '@/lib/googleAuth';
 import {
+  activateSession,
   clearTokens,
+  endSession,
   getRefreshToken,
   postJson,
   saveTokens,
   setOnSessionExpired,
-  settleRefresh,
+  SessionChangedError,
   type Tokens,
 } from '@/lib/session';
-
-const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
-if (webClientId) GoogleOneTapSignIn.configure({ webClientId });
 
 type Auth = {
   isLoaded: boolean;
@@ -33,38 +32,58 @@ const AuthContext = createContext<Auth | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [isSignedIn, setSignedIn] = useState<boolean | null>(null);
+  const googleAuth = useGoogleAuth();
 
   useEffect(() => {
     setOnSessionExpired(() => setSignedIn(false));
     // A stored refresh token means signed in, so the app also opens offline
     getRefreshToken()
-      .then((token) => setSignedIn(Boolean(token)))
+      .then((token) => {
+        if (token) activateSession();
+        setSignedIn(Boolean(token));
+      })
       .catch(() => setSignedIn(false));
   }, []);
 
   const signIn = useCallback(async () => {
-    await GoogleOneTapSignIn.checkPlayServices();
-    const response = await GoogleOneTapSignIn.presentExplicitSignIn();
-    if (!isSuccessResponse(response)) return; // user closed the dialog
-
-    const { idToken } = response.data;
-    if (!idToken) throw new Error('Google did not return an ID token');
-
-    await saveTokens(await postJson<Tokens>(ENDPOINTS.auth.google, { idToken }));
+    const idToken = await googleAuth.signIn();
+    if (!idToken) return; // user closed the dialog
+    const tokens = await postJson<Tokens>(ENDPOINTS.auth.google, { idToken });
+    const epoch = activateSession();
+    const saved = await saveTokens(tokens, epoch);
+    if (!saved) throw new SessionChangedError();
     setSignedIn(true);
-  }, []);
+  }, [googleAuth]);
 
   const signOut = useCallback(async () => {
-    await settleRefresh(); // so we revoke the newest refresh token
-    const refreshToken = await getRefreshToken();
-    // Sign out locally even if the server or Google cannot be reached
+    endSession();
+
+    let refreshToken: string | null = null;
+    let readError: unknown = null;
+    try {
+      refreshToken = await getRefreshToken();
+    } catch (error) {
+      readError = error;
+    }
+
+    let clearError: unknown = null;
+    try {
+      await clearTokens();
+    } catch (error) {
+      clearError = error;
+    } finally {
+      setSignedIn(false);
+    }
+
+    // Local sign-out is complete; revocation and Google cleanup are best-effort.
     await Promise.allSettled([
-      refreshToken ? postJson(ENDPOINTS.auth.logout, { refreshToken }) : null,
-      GoogleOneTapSignIn.signOut(),
+      refreshToken ? postJson(ENDPOINTS.auth.logout, { refreshToken }) : Promise.resolve(null),
+      googleAuth.signOut(),
     ]);
-    await clearTokens();
-    setSignedIn(false);
-  }, []);
+
+    const error = clearError ?? readError;
+    if (error) throw error;
+  }, [googleAuth]);
 
   const value = useMemo(
     () => ({ isLoaded: isSignedIn !== null, isSignedIn: isSignedIn === true, signIn, signOut }),

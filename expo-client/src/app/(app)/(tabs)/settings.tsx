@@ -1,7 +1,7 @@
 import { Contrast, LogOut } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import { useEffect, useState } from 'react';
-import { Switch, View } from 'react-native';
+import { Alert, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Row } from '@/components/profile/Row';
 import {
@@ -68,7 +68,17 @@ export default function SettingsScreen() {
             <AlertDialogCancel>
               <Text>Cancel</Text>
             </AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive" onPress={() => void signOut()}>
+            <AlertDialogAction
+              className="bg-destructive"
+              onPress={() => {
+                void signOut().catch((error) => {
+                  Alert.alert(
+                    'Sign out',
+                    error instanceof Error ? error.message : 'Could not clear saved session tokens.',
+                  );
+                });
+              }}
+            >
               <Text className="text-white">Sign out</Text>
             </AlertDialogAction>
           </AlertDialogFooter>

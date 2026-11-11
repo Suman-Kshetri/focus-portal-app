@@ -1,6 +1,6 @@
 import '../../global.css';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -13,14 +13,25 @@ import { useColorScheme } from 'nativewind';
 import { Text } from '@/components/ui/text';
 import { NAV_THEME } from '@/lib/theme';
 import { AuthProvider } from '@/providers/AuthProvider';
-import { getAccessToken, refreshAccessToken } from '@/lib/session';
+import {
+  getAccessToken,
+  getSessionSnapshot,
+  isSessionCurrent,
+  refreshAccessToken,
+} from '@/lib/session';
 import { configureFilesApi } from '@/api/files.api';
 
 const googleClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
 SplashScreen.preventAutoHideAsync();
-configureFilesApi({ getAccessToken, refreshAccessToken });
+configureFilesApi({
+  getAccessToken,
+  refreshAccessToken,
+  getSessionSnapshot,
+  isSessionCurrent,
+});
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -38,11 +49,13 @@ export default function RootLayout() {
 
   if (!loaded && !error) return null;
 
-  if (!googleClientId || !apiUrl) {
-    const missing = [
-      !googleClientId && 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID',
-      !apiUrl && 'EXPO_PUBLIC_API_URL',
-    ].filter(Boolean);
+  const missing = [
+    !googleClientId && 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID',
+    Platform.OS === 'ios' && !googleIosClientId && 'EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID',
+    !apiUrl && 'EXPO_PUBLIC_API_URL',
+  ].filter(Boolean);
+
+  if (missing.length > 0) {
     return (
       <View className="flex-1 items-center justify-center gap-2 bg-background px-8">
         <Text variant="large" className="text-center">
