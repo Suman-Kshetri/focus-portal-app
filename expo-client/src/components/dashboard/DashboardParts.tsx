@@ -96,6 +96,7 @@ export function CallToAction({ action }: { action: Action }) {
 
 function QuestionRow({ question }: { question: QuestionSummary }) {
   const colors = useThemeColors();
+  if (!question) return null;
   const solved = !!question.acceptedAnswerId;
   const Icon = solved ? CircleCheck : MessagesSquare;
 
@@ -110,7 +111,7 @@ function QuestionRow({ question }: { question: QuestionSummary }) {
         </View>
         <View className="flex-1 gap-1">
           <Text numberOfLines={2} className="font-medium">
-            {question.title}
+            {question.title ?? 'Untitled question'}
           </Text>
           <Text variant="muted" className="text-xs">
             {solved ? 'Solved' : 'Open'}
@@ -142,8 +143,8 @@ export function QuestionList({ questions }: { questions: QuestionSummary[] }) {
 
   return (
     <View className="gap-2">
-      {questions.map((q) => (
-        <QuestionRow key={q._id} question={q} />
+      {questions.filter(Boolean).map((q, i) => (
+        <QuestionRow key={q._id ?? q.id ?? String(i)} question={q} />
       ))}
     </View>
   );

@@ -1,0 +1,218 @@
+// components/qa/Post.tsx
+import React, { memo, useRef, useMemo } from 'react';
+import { useTheme, type Theme } from '@/lib/qa-theme';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { ArrowBigDown, ArrowBigUp, CircleCheck, MessageCircle } from 'lucide-react-native';
+import { qa, type Author, type Vote } from '@/lib/qa';
+
+function PostImage({ uri, style }: { uri: string; style: any }) {
+  const [failed, setFailed] = React.useState(false);
+  if (failed) {
+    return (
+      <View style={[style, { alignItems: 'center', justifyContent: 'center' }]}>
+        <Text style={{ color: '#888', fontSize: 12 }}>Image unavailable</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={style}>
+      <Image
+        source={{ uri }}
+        style={{ width: '100%', height: '100%' }}
+        contentFit="cover"
+        transition={150}
+        cachePolicy="memory-disk"
+        onError={(e) => {
+          console.warn('Image failed:', uri, e.error);
+          setFailed(true);
+        }}
+        accessibilityIgnoresInvertColors
+      />
+    </View>
+  );
+}
+
+export const ago = (iso: string) => {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 604800) return `${Math.floor(s / 86400)}d`;
+  return new Date(iso).toLocaleDateString();
+};
+
+export function Avatar({ author }: { author: Author }) {
+  const c = useTheme();
+  const s = useMemo(() => styles(c), [c]);
+  return author?.avatar ? (
+    <Image source={{ uri: author.avatar }} style={s.avatar} />
+  ) : (
+    <View style={[s.avatar, s.fallback]}>
+      <Text style={s.name}>{author?.username[0]?.toUpperCase() ?? '?'}</Text>
+    </View>
+  );
+}
+
+type Votable = { id: string; votesScore: number; myVote: Vote };
+
+function VoteBar({
+  kind,
+  item,
+  onChange,
+}: {
+  kind: 'questions' | 'answers';
+  item: Votable;
+  onChange: (id: string, p: Partial<Votable>) => void;
+}) {
+  const c = useTheme();
+  const s = useMemo(() => styles(c), [c]);
+  const busy = useRef(false);
+  const cast = async (pressed: 1 | -1) => {
+    if (busy.current) return;
+    busy.current = true;
+    const { myVote, votesScore } = item;
+    const next: Vote = myVote === pressed ? 0 : pressed;
+    onChange(item.id, { myVote: next, votesScore: votesScore + next - myVote });
+    try {
+      await qa.vote(kind, item.id, next);
+    } catch (e) {
+      onChange(item.id, { myVote, votesScore });
+      Alert.alert('Vote not saved', (e as Error).message);
+    } finally {
+      busy.current = false;
+    }
+  };
+  const up = item.myVote === 1;
+  const down = item.myVote === -1;
+  return (
+    <View style={s.row}>
+      <Pressable hitSlop={8} onPress={() => cast(1)} accessibilityLabel="Upvote">
+        <ArrowBigUp size={20} color={up ? c.up : c.dim} fill={up ? c.up : 'none'} />
+      </Pressable>
+      <Text style={[s.dim, up && { color: c.up }, down && { color: c.down }]}>
+        {item.votesScore}
+      </Text>
+      <Pressable hitSlop={8} onPress={() => cast(-1)} accessibilityLabel="Downvote">
+        <ArrowBigDown size={20} color={down ? c.down : c.dim} fill={down ? c.down : 'none'} />
+      </Pressable>
+    </View>
+  );
+}
+
+type PostProps = Votable & {
+  author: Author;
+  createdAt: string;
+  body: string;
+  title?: string;
+  tags?: string[];
+  images?: string[];
+  answersCount?: number;
+  isAccepted?: boolean;
+  acceptedAnswerId?: string | null;
+};
+
+// memo: a row re-renders only when its own props change.
+export const Post = memo(function Post({
+  item,
+  kind,
+  onChange,
+  onPress,
+  onAccept,
+  accepted,
+  full,
+}: {
+  item: PostProps;
+  kind: 'questions' | 'answers';
+  onChange: (id: string, p: Partial<Votable>) => void;
+  onPress?: (id: string) => void;
+  onAccept?: (id: string, accepted: boolean) => void;
+  accepted?: boolean;
+  full?: boolean;
+}) {
+  const c = useTheme();
+  const s = useMemo(() => styles(c), [c]);
+  return (
+    <Pressable onPress={() => onPress?.(item.id)} disabled={!onPress} style={s.post}>
+      <Avatar author={item.author} />
+      <View style={s.main}>
+        <Text numberOfLines={1} style={s.dim}>
+          <Text style={s.name}>
+            {item.author?.fullName || item.author?.username || 'Deleted user'}
+          </Text>
+          {item.author ? `  @${item.author.username}` : ''} · {ago(item.createdAt)}
+        </Text>
+        {accepted && <Text style={{ color: c.accent }}>Accepted answer</Text>}
+        {item.title && <Text style={s.title}>{item.title}</Text>}
+        <Text style={s.body} numberOfLines={full || kind === 'answers' ? undefined : 4}>
+          {item.body}
+        </Text>
+        {!!item.tags?.length && (
+          <Text style={s.tags}>{item.tags.map((t) => `#${t}`).join('  ')}</Text>
+        )}
+        {!!item.images?.length && (
+          <View style={s.grid}>
+            {item.images.map((uri) => (
+              <PostImage
+                key={uri}
+                uri={uri}
+                style={[s.image, item.images!.length === 1 && s.imageSingle]}
+              />
+            ))}
+          </View>
+        )}
+        <View style={s.actions}>
+          {kind === 'questions' && (
+            <View style={s.row}>
+              <MessageCircle size={17} color={item.acceptedAnswerId ? c.accent : c.dim} />
+              <Text style={s.dim}>{item.answersCount}</Text>
+            </View>
+          )}
+          <VoteBar kind={kind} item={item} onChange={onChange} />
+          {onAccept && (
+            <Pressable hitSlop={8} onPress={() => onAccept(item.id, !!accepted)} style={s.row}>
+              <CircleCheck size={18} color={accepted ? c.accent : c.dim} />
+              <Text style={s.dim}>{accepted ? 'Unaccept' : 'Accept'}</Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+    </Pressable>
+  );
+});
+
+const styles = (c: Theme) =>
+  StyleSheet.create({
+    post: {
+      flexDirection: 'row',
+      gap: 10,
+      padding: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: c.line,
+    },
+    main: { flex: 1, gap: 4 },
+    avatar: { width: 40, height: 40, borderRadius: 20 },
+    fallback: { backgroundColor: c.line, alignItems: 'center', justifyContent: 'center' },
+    name: { color: c.text, fontWeight: '700', fontSize: 15 },
+    title: { color: c.text, fontWeight: '700', fontSize: 16 },
+    body: { color: c.text, fontSize: 15, lineHeight: 21 },
+    dim: { color: c.dim, fontSize: 13 },
+    tags: { color: c.primary, fontSize: 14 },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 },
+    image: {
+      width: '49%',
+      aspectRatio: 16 / 10,
+      borderRadius: 14,
+      overflow: 'hidden',
+      backgroundColor: c.line,
+    },
+    imageSingle: { width: '100%', aspectRatio: 16 / 9 },
+    actions: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginTop: 8,
+      paddingRight: 24,
+    },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  });

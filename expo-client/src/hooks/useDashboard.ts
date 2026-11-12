@@ -4,8 +4,9 @@ import { useAsyncData } from '@/hooks/useAsyncData';
 import { toList } from '@/lib/toList';
 
 export type QuestionSummary = {
-  _id: string;
-  title: string;
+  _id?: string;
+  id?: string;
+  title?: string;
   tags?: string[];
   answersCount?: number;
   votesScore?: number;

@@ -44,7 +44,9 @@ async function api<T>(path: string, method = 'GET', body?: object | FormData): P
 
   const send = async (token: string | null) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
+    // Image upload + Cloudinary can take longer than a JSON request.
+    const timeoutMs = isForm ? 45_000 : 15_000;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     let res: Response;
     let text: string;
     try {
