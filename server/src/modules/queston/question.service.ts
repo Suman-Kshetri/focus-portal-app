@@ -15,7 +15,6 @@ import type {
   ListQuestionsQuery,
   UpdateQuestionInput,
 } from "./question.validator.js";
-import { withTransaction } from "../../db/transaction.js";
 
 const notFound = () => new ApiError(404, "Question not found");
 
@@ -37,11 +36,12 @@ export const questionService = {
   },
 
   async getById(viewer: Viewer, id: string): Promise<QuestionDTO> {
-    const record = await questionRepository.findRecordById(id);
+    const [record, votes] = await Promise.all([
+      questionRepository.findRecordById(id),
+      voteRepository.findForTargets(viewer.id, "Question", [id]),
+    ]);
     if (!record) throw notFound();
-    const canonicalId = record._id.toString();
-    const votes = await voteRepository.findForTargets(viewer.id, "Question", [canonicalId]);
-    return toQuestionDTO(record, votes.get(canonicalId) ?? 0);
+    return toQuestionDTO(record, votes.get(id) ?? 0);
   },
 
   async list(viewer: Viewer, query: ListQuestionsQuery): Promise<PageResult<QuestionDTO>> {
@@ -125,7 +125,7 @@ export const questionService = {
     }
 
     // Only after the document is saved, so a failed save never loses the user's images.
-    await deleteImagesByUrl([...toRemove]);
+    await deleteImagesByUrl([...toRemove]).catch((e) => console.error("Image cleanup failed:", e));
     return this.getById(viewer, id);
   },
 
@@ -136,21 +136,21 @@ export const questionService = {
       throw new ApiError(403, "You can only delete your own questions");
     }
 
-    await withTransaction(async (session) => {
-      const current = await questionRepository.findDocById(id, session);
-      if (!current) throw notFound();
-      const canonicalId = current._id.toString();
-      const answerIds = await answerRepository.idsByQuestion(canonicalId, session);
+    const answerIds = await answerRepository.idsByQuestion(id);
 
-      await answerRepository.deleteByQuestion(canonicalId, session);
-      await voteRepository.deleteForTargets("Answer", answerIds, session);
-      await voteRepository.deleteForTargets("Question", [canonicalId], session);
-      await notificationService.removeForContent("question", current._id, session);
-      const deleted = await questionRepository.deleteById(canonicalId, session);
-      if (deleted.deletedCount !== 1) throw notFound();
-    });
-
-    // Images are outside MongoDB; remove them only after the database cascade commits.
-    await deleteImagesByUrl(question.images);
+    // Delete the question first so it vanishes from feeds immediately; the cascade is
+    // best-effort (orphans are unreachable because every query goes through the question).
+    await questionRepository.deleteById(id);
+    const cascade = await Promise.allSettled([
+      answerRepository.deleteByQuestion(id),
+      voteRepository.deleteForTargets("Answer", answerIds),
+      voteRepository.deleteForTargets("Question", [id]),
+      deleteImagesByUrl(question.images),
+      notificationService.removeForContent("question", question._id),
+    ]);
+    for (const result of cascade) {
+      if (result.status === "rejected")
+        console.error("Question cascade delete failed:", result.reason);
+    }
   },
 };
