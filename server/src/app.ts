@@ -11,8 +11,9 @@ const app: express.Application = express();
 app.set("trust proxy", 1);
 
 app.use(cors());
-app.use(express.json({ limit: MAX_EDIT_REQUEST_BYTES }));
-app.use(arcjetProtect);
+app.use(arcjetProtect); // reject blocked requests before parsing their bodies
+app.use("/api/files", express.json({ limit: MAX_EDIT_REQUEST_BYTES }));
+app.use(express.json()); // default 100kb everywhere else
 app.get("/", (_req, res) => {
   res.send("Hello, World!");
 });
