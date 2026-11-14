@@ -3,7 +3,7 @@ import type { RequestHandler } from "express";
 import { ApiError } from "../errors/api-error.js";
 
 export const MAX_IMAGES = 4;
-const MAX_IMAGE_BYTES = 1024 * 1024; //vercel limits
+const MAX_IMAGE_BYTES = 1024 * 1024; // keep small for serverless request limits
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 const uploader = multer({
@@ -16,7 +16,7 @@ const uploader = multer({
 });
 
 const MULTER_MESSAGES: Record<string, string> = {
-  LIMIT_FILE_SIZE: "Each image must be 5 MB or smaller",
+  LIMIT_FILE_SIZE: "Each image must be 1 MB or smaller",
   LIMIT_FILE_COUNT: `At most ${MAX_IMAGES} images are allowed`,
   LIMIT_UNEXPECTED_FILE: `Send images in the "images" field, at most ${MAX_IMAGES}`,
 };
