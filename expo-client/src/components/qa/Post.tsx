@@ -1,13 +1,14 @@
 // components/qa/Post.tsx
 import React, { memo, useRef, useMemo } from 'react';
 import { useTheme, type Theme } from '@/lib/qa-theme';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { ArrowBigDown, ArrowBigUp, CircleCheck, MessageCircle } from 'lucide-react-native';
 import { qa, type Author, type Vote } from '@/lib/qa';
 
 function PostImage({ uri, style }: { uri: string; style: any }) {
   const [failed, setFailed] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
   if (failed) {
     return (
       <View style={[style, { alignItems: 'center', justifyContent: 'center' }]}>
@@ -16,22 +17,53 @@ function PostImage({ uri, style }: { uri: string; style: any }) {
     );
   }
   return (
-    <View style={style}>
-      <Image
-        source={{ uri }}
-        style={{ width: '100%', height: '100%' }}
-        contentFit="cover"
-        transition={150}
-        cachePolicy="memory-disk"
-        onError={(e) => {
-          console.warn('Image failed:', uri, e.error);
-          setFailed(true);
-        }}
-        accessibilityIgnoresInvertColors
-      />
-    </View>
+    <>
+      <Pressable
+        style={style}
+        onPress={() => setOpen(true)}
+        accessibilityRole="imagebutton"
+        accessibilityLabel="Open image preview"
+      >
+        <Image
+          source={{ uri }}
+          style={{ width: '100%', height: '100%' }}
+          contentFit="cover"
+          transition={150}
+          cachePolicy="memory-disk"
+          onError={(e) => {
+            console.warn('Image failed:', uri, e.error);
+            setFailed(true);
+          }}
+          accessibilityIgnoresInvertColors
+        />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={previewStyles.backdrop} onPress={() => setOpen(false)}>
+          <Image
+            source={{ uri }}
+            style={previewStyles.image}
+            contentFit="contain"
+            accessibilityIgnoresInvertColors
+          />
+        </Pressable>
+      </Modal>
+    </>
   );
 }
+
+const previewStyles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  image: {
+    width: '100%',
+    height: '100%',
+  },
+});
 
 export const ago = (iso: string) => {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
