@@ -11,6 +11,12 @@ import {
   voteBody,
 } from "./question.validator.js";
 
+export const myQuestionStats = asyncHandler(async (req, res) => {
+  const viewer = getViewer(req);
+  const stats = await questionService.myStats(viewer);
+  res.status(200).json(new ApiResponse(200, stats, "Question stats fetched"));
+});
+
 export const createQuestion = asyncHandler(async (req, res) => {
   const viewer = getViewer(req);
   const input = validate(createQuestionBody, req.body);

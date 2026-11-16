@@ -11,6 +11,7 @@ import {
   deleteQuestion,
   getQuestion,
   listQuestions,
+  myQuestionStats,
   removeQuestionVote,
   updateQuestion,
   voteQuestion,
@@ -22,6 +23,7 @@ const questionRoute: express.Router = express.Router();
 questionRoute.use(authenticate);
 
 questionRoute.route("/").get(listQuestions).post(uploadQuestionImages, createQuestion);
+questionRoute.get("/my-stats", myQuestionStats);
 
 questionRoute
   .route("/:id")

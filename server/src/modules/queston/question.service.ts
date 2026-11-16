@@ -1,4 +1,4 @@
-import type { QueryFilter } from "mongoose";
+import { Types, type QueryFilter } from "mongoose";
 import { notificationService } from "../notification/notification.service.js";
 import { MAX_IMAGES } from "../../common/middlewares/questionImages.middleware.js";
 import type { QuestionSchemaTypes } from "./question.model.js";
@@ -6,6 +6,7 @@ import { toQuestionDTO } from "./dto/question.presenter.js";
 import { answerRepository } from "../answer/answer.repository.js";
 import { questionRepository } from "./question.repository.js";
 import { voteRepository } from "../vote/vote.repository.js";
+import { followRepository } from "../follow/follow.repository.js";
 import type { PageResult, QuestionDTO, Viewer } from "../../types/question.types.js";
 import { ApiError } from "../../common/errors/api-error.js";
 import { decodeKeyset, encodeKeyset, keysetFilter } from "../../utils/cursor.js";
@@ -19,6 +20,14 @@ import type {
 const notFound = () => new ApiError(404, "Question not found");
 
 export const questionService = {
+  async myStats(viewer: Viewer) {
+    const [asked, solved] = await Promise.all([
+      questionRepository.countByAuthor(viewer.id),
+      questionRepository.countSolvedByAuthor(viewer.id),
+    ]);
+    return { asked, solved };
+  },
+
   async create(
     viewer: Viewer,
     input: CreateQuestionInput,
@@ -53,6 +62,13 @@ export const questionService = {
     if (query.author) filter.author = query.author;
     if (query.unanswered) filter.answersCount = 0;
     if (query.q) filter.$text = { $search: query.q };
+    if (query.feed === "following") {
+      const ids = await followRepository.findFollowingIds(new Types.ObjectId(viewer.id));
+      filter.author = { $in: ids };
+    }
+    if (query.sinceHours) {
+      filter.createdAt = { $gte: new Date(Date.now() - query.sinceHours * 60 * 60 * 1000) };
+    }
     if (query.cursor) {
       const cursor = decodeKeyset(query.cursor, isTop ? "number" : "date");
       filter.$and = [keysetFilter(sortField, cursor, "desc")];

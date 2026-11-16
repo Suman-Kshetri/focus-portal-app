@@ -129,8 +129,16 @@ export default function ProfileScreen() {
             </View>
 
             <View className="mt-4 flex-row rounded-2xl bg-muted">
-              <Stat label="Followers" value={user.followersCount} />
-              <Stat label="Following" value={user.followingCount} />
+              <Stat
+                label="Followers"
+                value={user.followersCount}
+                onPress={() => router.push(`/user/${encodeURIComponent(user.username)}/followers` as Href)}
+              />
+              <Stat
+                label="Following"
+                value={user.followingCount}
+                onPress={() => router.push(`/user/${encodeURIComponent(user.username)}/following` as Href)}
+              />
             </View>
           </View>
         </View>

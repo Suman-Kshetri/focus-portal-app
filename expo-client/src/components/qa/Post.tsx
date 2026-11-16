@@ -3,6 +3,7 @@ import React, { memo, useRef, useMemo } from 'react';
 import { useTheme, type Theme } from '@/lib/qa-theme';
 import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { ArrowBigDown, ArrowBigUp, CircleCheck, MessageCircle } from 'lucide-react-native';
 import { qa, type Author, type Vote } from '@/lib/qa';
 
@@ -74,15 +75,21 @@ export const ago = (iso: string) => {
   return new Date(iso).toLocaleDateString();
 };
 
-export function Avatar({ author }: { author: Author }) {
+export function Avatar({ author, onPress }: { author: Author; onPress?: () => void }) {
   const c = useTheme();
   const s = useMemo(() => styles(c), [c]);
-  return author?.avatar ? (
+  const content = author?.avatar ? (
     <Image source={{ uri: author.avatar }} style={s.avatar} />
   ) : (
     <View style={[s.avatar, s.fallback]}>
       <Text style={s.name}>{author?.username[0]?.toUpperCase() ?? '?'}</Text>
     </View>
+  );
+  if (!onPress) return content;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Open profile">
+      {content}
+    </Pressable>
   );
 }
 
@@ -164,16 +171,25 @@ export const Post = memo(function Post({
 }) {
   const c = useTheme();
   const s = useMemo(() => styles(c), [c]);
+  const router = useRouter();
+  const openProfile = item.author?.username
+    ? () => router.push(`/user/${encodeURIComponent(item.author!.username)}`)
+    : undefined;
   return (
     <Pressable onPress={() => onPress?.(item.id)} disabled={!onPress} style={s.post}>
-      <Avatar author={item.author} />
+      <Avatar author={item.author} onPress={openProfile} />
       <View style={s.main}>
-        <Text numberOfLines={1} style={s.dim}>
-          <Text style={s.name}>
-            {item.author?.fullName || item.author?.username || 'Deleted user'}
-          </Text>
-          {item.author ? `  @${item.author.username}` : ''} · {ago(item.createdAt)}
-        </Text>
+        <View style={s.headerRow}>
+          <Pressable onPress={openProfile} disabled={!openProfile} style={s.authorTap} hitSlop={2}>
+            <Text numberOfLines={1} style={s.dim}>
+              <Text style={s.name}>
+                {item.author?.fullName || item.author?.username || 'Deleted user'}
+              </Text>
+              {item.author ? `  @${item.author.username}` : ''}
+            </Text>
+          </Pressable>
+          <Text style={s.dim}> · {ago(item.createdAt)}</Text>
+        </View>
         {accepted && <Text style={{ color: c.accent }}>Accepted answer</Text>}
         {item.title && <Text style={s.title}>{item.title}</Text>}
         <Text style={s.body} numberOfLines={full || kind === 'answers' ? undefined : 4}>
@@ -223,6 +239,8 @@ const styles = (c: Theme) =>
       borderColor: c.line,
     },
     main: { flex: 1, gap: 4 },
+    headerRow: { flexDirection: 'row', alignItems: 'center', minWidth: 0 },
+    authorTap: { flexShrink: 1 },
     avatar: { width: 40, height: 40, borderRadius: 20 },
     fallback: { backgroundColor: c.line, alignItems: 'center', justifyContent: 'center' },
     name: { color: c.text, fontWeight: '700', fontSize: 15 },

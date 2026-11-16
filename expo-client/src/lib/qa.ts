@@ -113,8 +113,8 @@ const qs = (p: Record<string, string | undefined | null>) =>
     .join('&');
 
 export const qa = {
-  list: (p: { sort: string; unanswered?: string; cursor?: string | null }) =>
-    api<Page<Question>>(`/api/questions?${qs(p)}`),
+  list: (p: { sort?: string; unanswered?: string; cursor?: string | null; author?: string; limit?: number }) =>
+    api<Page<Question>>(`/api/questions?${qs({ sort: 'newest', ...p, limit: p.limit?.toString() })}`),
   get: (id: string) => api<Question>(`/api/questions/${id}`),
   ask: (form: FormData) => api<Question>('/api/questions', 'POST', form),
   answers: (id: string, cursor?: string | null) =>

@@ -61,6 +61,8 @@ export const listQuestionsQuery = z.object({
     .enum(["true", "false"])
     .transform((v) => v === "true")
     .optional(),
+  feed: z.enum(["following"]).optional(),
+  sinceHours: z.coerce.number().int().min(1).max(168).optional(),
 });
 
 export const listAnswersQuery = z.object({

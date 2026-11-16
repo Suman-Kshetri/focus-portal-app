@@ -12,6 +12,11 @@ export interface NewQuestion {
 }
 
 export const questionRepository = {
+  countByAuthor: (author: string) => Question.countDocuments({ author }),
+
+  countSolvedByAuthor: (author: string) =>
+    Question.countDocuments({ author, acceptedAnswer: { $ne: null } }),
+
   create: (data: NewQuestion, session?: ClientSession | null) => {
     const question = new Question(data);
     return session ? question.save({ session }) : question.save();
