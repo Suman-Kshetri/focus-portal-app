@@ -12,6 +12,14 @@ import {
   voteBody,
 } from "../queston/question.validator.js";
 
+export const listMyAnswers = asyncHandler(async (req, res) => {
+  const viewer = getViewer(req);
+  const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 50);
+  const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined;
+  const page = await answerService.listMine(viewer, limit, cursor);
+  res.status(200).json(new ApiResponse(200, page, "Answers fetched successfully"));
+});
+
 export const createAnswer = asyncHandler(async (req, res) => {
   const viewer = getViewer(req);
   const { id } = validate(idParams, req.params);

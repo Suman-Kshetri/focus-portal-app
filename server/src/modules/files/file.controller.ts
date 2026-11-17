@@ -27,6 +27,10 @@ export async function listFiles(req: Request, res: Response) {
   ok(res, await fileService.list(getUserId(req), folderId));
 }
 
+export async function fileCount(req: Request, res: Response) {
+  ok(res, await fileService.count(getUserId(req)));
+}
+
 export async function getFile(req: Request, res: Response) {
   ok(res, await fileService.get(getUserId(req), getParamId(req)));
 }

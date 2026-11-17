@@ -276,6 +276,10 @@ export const fileService = {
     });
   },
 
+  async count(owner: string) {
+    return { count: await fileRepository.countReady(owner) };
+  },
+
   async list(owner: string, folder: string | null) {
     await requireTargetFolder(owner, folder);
     const files = await fileRepository.listReady(owner, folder);

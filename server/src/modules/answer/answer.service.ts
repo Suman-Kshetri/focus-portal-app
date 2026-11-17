@@ -46,6 +46,26 @@ const retractAccepted = async (question: {
 };
 
 export const answerService = {
+  async listMine(viewer: Viewer, limit: number, cursor?: string) {
+    const rows = await answerRepository.findMyAnswers(viewer.id, limit, cursor);
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    const last = page[page.length - 1];
+    return {
+      items: page.map((row) => ({
+        id: row._id.toString(),
+        body: row.body,
+        votesScore: row.votesScore,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        question: row.question
+          ? { id: row.question._id.toString(), title: row.question.title }
+          : null,
+      })),
+      nextCursor: hasMore && last ? last._id.toString() : null,
+    };
+  },
+
   async create(viewer: Viewer, questionId: string, body: string): Promise<AnswerDTO> {
     const question = await questionRepository.findMeta(questionId);
     if (!question) throw questionNotFound();
