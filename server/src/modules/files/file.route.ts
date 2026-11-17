@@ -8,6 +8,7 @@ import {
   deleteFile,
   downloadFile,
   editFile,
+  fileCount,
   getFile,
   listFiles,
   moveFile,
@@ -25,6 +26,7 @@ filesRoute.post("/upload-url", createUploadUrl);
 filesRoute.delete("/upload/:id", cancelUpload);
 filesRoute.post("/create", createFile);
 
+filesRoute.get("/count", fileCount);
 filesRoute.get("/folders/:folderId/files", listFiles);
 filesRoute.get("/:id", getFile);
 filesRoute.get("/:id/content", readFileContent);

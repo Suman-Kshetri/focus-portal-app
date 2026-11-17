@@ -90,4 +90,7 @@ export const followRepository = {
       user: row.following,
     }));
   },
+
+  findFollowingIds: (userId: Types.ObjectId) =>
+    Follow.find({ follower: userId }).distinct("following"),
 };
