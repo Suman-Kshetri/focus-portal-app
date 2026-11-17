@@ -15,6 +15,7 @@ export const folderRepository = {
 };
 
 export const fileRepository = {
+  countReady: (owner: string) => StoredFile.countDocuments({ owner, status: "ready" }),
   findOwned: (owner: string, id: string) => StoredFile.findOne({ _id: id, owner }),
   findByName: (owner: string, folder: string | null, fileName: string) =>
     StoredFile.exists({ owner, folder, fileName, status: "ready" }),
