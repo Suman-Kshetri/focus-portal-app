@@ -30,6 +30,14 @@ export type Question = Base & {
   acceptedAnswerId: string | null;
 };
 export type Answer = Base & { isAccepted: boolean };
+export type MyAnswer = {
+  id: string;
+  body: string;
+  votesScore: number;
+  createdAt: string;
+  updatedAt: string;
+  question: { id: string; title: string } | null;
+};
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
 async function api<T>(path: string, method = 'GET', body?: object | FormData): Promise<T> {
@@ -61,8 +69,15 @@ async function api<T>(path: string, method = 'GET', body?: object | FormData): P
         signal: controller.signal,
       });
       text = await res.text();
-    } catch {
-      throw new ApiError(0, controller.signal.aborted ? 'Request timed out' : 'Network error');
+    } catch (e) {
+      const reason = e instanceof Error && e.message ? e.message : '';
+      const message = controller.signal.aborted
+        ? 'Request timed out. Try again with smaller images.'
+        : __DEV__ && reason
+          ? `Network error: ${reason}`
+          : 'Network error — check your connection and try again.';
+      if (__DEV__) console.warn('[qa] request failed:', path, e);
+      throw new ApiError(0, message);
     } finally {
       clearTimeout(timer);
     }
@@ -75,7 +90,10 @@ async function api<T>(path: string, method = 'GET', body?: object | FormData): P
     }
 
     if (!res.ok) {
-      const message = json?.message ?? `HTTP ${res.status}`;
+      const message =
+        res.status === 413
+          ? 'Images are too large (max 1 MB per image, 4 images total).'
+          : json?.message ?? (text ? `HTTP ${res.status}: ${text.slice(0, 120)}` : `HTTP ${res.status}`);
       const issues = Array.isArray(json?.errors) ? json.errors : [];
       const detail = issues
         .map((i: { path?: unknown; message?: unknown }) => {
@@ -113,10 +131,24 @@ const qs = (p: Record<string, string | undefined | null>) =>
     .join('&');
 
 export const qa = {
-  list: (p: { sort?: string; unanswered?: string; cursor?: string | null; author?: string; limit?: number }) =>
-    api<Page<Question>>(`/api/questions?${qs({ sort: 'newest', ...p, limit: p.limit?.toString() })}`),
+  list: (p: {
+    sort?: string;
+    unanswered?: string;
+    cursor?: string | null;
+    author?: string;
+    feed?: 'following';
+    sinceHours?: number;
+    limit?: number;
+  }) =>
+    api<Page<Question>>(
+      `/api/questions?${qs({ sort: 'newest', ...p, sinceHours: p.sinceHours?.toString(), limit: p.limit?.toString() })}`,
+    ),
+  myStats: () => api<{ asked: number; solved: number }>('/api/questions/my-stats'),
+  myAnswers: (cursor?: string | null) =>
+    api<Page<MyAnswer>>(`/api/answers/mine?${qs({ cursor, limit: '20' })}`),
   get: (id: string) => api<Question>(`/api/questions/${id}`),
   ask: (form: FormData) => api<Question>('/api/questions', 'POST', form),
+  remove: (id: string) => api<null>(`/api/questions/${id}`, 'DELETE'),
   answers: (id: string, cursor?: string | null) =>
     api<Page<Answer>>(`/api/questions/${id}/answers?${qs({ cursor })}`),
   answer: (id: string, body: string) => api<Answer>(`/api/questions/${id}/answers`, 'POST', { body }),
@@ -132,11 +164,20 @@ export const qa = {
 
 // Keeps the feed in step with changes made on other screens.
 type Listener = (q: Question, isNew?: boolean) => void;
+type RemoveListener = (id: string) => void;
 const listeners = new Set<Listener>();
+const removeListeners = new Set<RemoveListener>();
 export const publish = (q: Question, isNew?: boolean) => listeners.forEach((l) => l(q, isNew));
 export const subscribe = (l: Listener) => {
   listeners.add(l);
   return () => {
     listeners.delete(l);
+  };
+};
+export const publishRemoval = (id: string) => removeListeners.forEach((l) => l(id));
+export const subscribeRemoval = (l: RemoveListener) => {
+  removeListeners.add(l);
+  return () => {
+    removeListeners.delete(l);
   };
 };

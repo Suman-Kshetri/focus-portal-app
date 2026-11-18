@@ -11,10 +11,19 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Trash2 } from 'lucide-react-native';
 import { Post } from '@/components/qa/Post';
-import { getViewerId, publish, qa, type Answer, type Question } from '@/lib/qa';
+import {
+  getViewerId,
+  publish,
+  publishRemoval,
+  qa,
+  subscribeRemoval,
+  type Answer,
+  type Question,
+} from '@/lib/qa';
 
 import AskScreen from '@/components/qa/ask';
 
@@ -33,6 +42,7 @@ function QuestionDetail({ id }: { id?: string }) {
   const c = useTheme();
   const s = useMemo(() => styles(c), [c]);
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const [question, setQuestion] = useState<Question | null>(null);
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [viewerId, setViewerId] = useState<string | null>(null);
@@ -62,6 +72,9 @@ function QuestionDetail({ id }: { id?: string }) {
   useEffect(() => {
     if (question) publish(question);
   }, [question]);
+  useEffect(() => subscribeRemoval((removedId) => {
+    if (removedId === id) router.back();
+  }), [id, router]);
 
   const more = async () => {
     if (!id || !cursor || paging.current) return;
@@ -117,6 +130,26 @@ function QuestionDetail({ id }: { id?: string }) {
     [],
   );
 
+  const removeQuestion = useCallback(() => {
+    if (!id) return;
+    Alert.alert('Delete question?', 'This will also remove its answers and images.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await qa.remove(id);
+            publishRemoval(id);
+            router.back();
+          } catch (e) {
+            Alert.alert('Could not delete question', (e as Error).message);
+          }
+        },
+      },
+    ]);
+  }, [id, router]);
+
   const accepted = question?.acceptedAnswerId;
   const ordered = useMemo(
     () => [...answers].sort((a, b) => Number(b.id === accepted) - Number(a.id === accepted)),
@@ -136,6 +169,20 @@ function QuestionDetail({ id }: { id?: string }) {
           title: 'Question',
           headerStyle: { backgroundColor: c.bg },
           headerTintColor: c.text,
+          ...(mine
+            ? {
+                headerRight: () => (
+                  <Pressable
+                    onPress={removeQuestion}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete question"
+                  >
+                    <Trash2 size={20} color={c.dim} />
+                  </Pressable>
+                ),
+              }
+            : {}),
         }}
       />
       {!question ? (

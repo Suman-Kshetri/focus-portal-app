@@ -4,7 +4,7 @@ import { useTheme, type Theme } from '@/lib/qa-theme';
 import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { ArrowBigDown, ArrowBigUp, CircleCheck, MessageCircle } from 'lucide-react-native';
+import { ArrowBigDown, ArrowBigUp, CircleCheck, MessageCircle, Trash2 } from 'lucide-react-native';
 import { qa, type Author, type Vote } from '@/lib/qa';
 
 function PostImage({ uri, style }: { uri: string; style: any }) {
@@ -21,7 +21,10 @@ function PostImage({ uri, style }: { uri: string; style: any }) {
     <>
       <Pressable
         style={style}
-        onPress={() => setOpen(true)}
+        onPress={(e) => {
+          e.stopPropagation();
+          setOpen(true);
+        }}
         accessibilityRole="imagebutton"
         accessibilityLabel="Open image preview"
       >
@@ -87,7 +90,14 @@ export function Avatar({ author, onPress }: { author: Author; onPress?: () => vo
   );
   if (!onPress) return content;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Open profile">
+    <Pressable
+      onPress={(e) => {
+        e.stopPropagation();
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel="Open profile"
+    >
       {content}
     </Pressable>
   );
@@ -158,6 +168,7 @@ export const Post = memo(function Post({
   onChange,
   onPress,
   onAccept,
+  onDelete,
   accepted,
   full,
 }: {
@@ -166,6 +177,7 @@ export const Post = memo(function Post({
   onChange: (id: string, p: Partial<Votable>) => void;
   onPress?: (id: string) => void;
   onAccept?: (id: string, accepted: boolean) => void;
+  onDelete?: (id: string) => void;
   accepted?: boolean;
   full?: boolean;
 }) {
@@ -180,7 +192,15 @@ export const Post = memo(function Post({
       <Avatar author={item.author} onPress={openProfile} />
       <View style={s.main}>
         <View style={s.headerRow}>
-          <Pressable onPress={openProfile} disabled={!openProfile} style={s.authorTap} hitSlop={2}>
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              openProfile?.();
+            }}
+            disabled={!openProfile}
+            style={s.authorTap}
+            hitSlop={2}
+          >
             <Text numberOfLines={1} style={s.dim}>
               <Text style={s.name}>
                 {item.author?.fullName || item.author?.username || 'Deleted user'}
@@ -221,6 +241,21 @@ export const Post = memo(function Post({
             <Pressable hitSlop={8} onPress={() => onAccept(item.id, !!accepted)} style={s.row}>
               <CircleCheck size={18} color={accepted ? c.accent : c.dim} />
               <Text style={s.dim}>{accepted ? 'Unaccept' : 'Accept'}</Text>
+            </Pressable>
+          )}
+          {kind === 'questions' && onDelete && (
+            <Pressable
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Delete question"
+              onPress={(e) => {
+                e.stopPropagation();
+                onDelete(item.id);
+              }}
+              style={s.row}
+            >
+              <Trash2 size={17} color={c.dim} />
+              <Text style={s.dim}>Delete</Text>
             </Pressable>
           )}
         </View>

@@ -3,7 +3,6 @@ import { useTheme, type Theme } from '@/lib/qa-theme';
 import {
   Alert,
   Image,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +14,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImagePlus, X } from 'lucide-react-native';
 import { Stack, useRouter } from 'expo-router';
 import { publish, qa } from '@/lib/qa';
+import { prepareQuestionImage } from '@/lib/qaImage';
 
 const MAX_IMAGES = 4;
 
@@ -31,14 +31,20 @@ export default function AskScreen() {
   const ready = title.trim().length >= 10 && !!body.trim() && !sending;
 
   const pickImages = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: true,
-      selectionLimit: MAX_IMAGES - images.length,
-      quality: 0.7,
-    });
-    if (result.canceled) return;
-    setImages((old) => [...old, ...result.assets].slice(0, MAX_IMAGES));
+    const remaining = MAX_IMAGES - images.length;
+    if (remaining <= 0) return;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: remaining,
+        quality: 0.55,
+      });
+      if (result.canceled) return;
+      setImages((old) => [...old, ...result.assets].slice(0, MAX_IMAGES));
+    } catch (e) {
+      Alert.alert('Could not pick photos', (e as Error).message);
+    }
   };
 
   // Shared look and focus highlight for the three fields
@@ -61,34 +67,12 @@ export default function AskScreen() {
       form.append('title', title.trim());
       form.append('body', body.trim());
       form.append('tags', cleanTags);
-      // "images" must match the field name in questionImages.middleware.ts
-      // On native, multer expects { uri, name, type } (not a Blob/File instance).
-      for (const [index, asset] of images.entries()) {
-        const name =
-          asset.fileName || asset.uri.split('/').pop() || `image-${index}.jpg`;
-        const ext = name.split('.').pop()?.toLowerCase();
-        const type =
-          asset.mimeType ||
-          (ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
-
-        // Build a multipart file part with an explicit filename + MIME type.
-        // The previous approach passed an expo-file-system File object, which React
-        // Native's FormData bridge can serialize without filename/type metadata;
-        // multer then skips the part (req.files stays empty) and the question is
-        // created with no images.
-        if (Platform.OS === 'web') {
-          const pickedFile = (asset as ImagePicker.ImagePickerAsset & { file?: globalThis.File }).file;
-          if (pickedFile) {
-            form.append('images', pickedFile);
-          } else {
-            const res = await fetch(asset.uri);
-            const blob = await res.blob();
-            form.append('images', new globalThis.File([blob], name, { type: blob.type || type }));
-          }
-        } else {
-          // React Native's fetch FormData expects { uri, name, type } for file parts.
-          form.append('images', { uri: asset.uri, name, type } as unknown as Blob);
-        }
+      // "images" must match the field name in questionImages.middleware.ts.
+      // Expo's fetch only accepts Blob/File parts (not React Native's { uri, name, type }),
+      // and the server accepts JPEG/PNG/WebP up to 1 MB each.
+      for (const asset of images) {
+        const part = await prepareQuestionImage(asset);
+        form.append('images', part as Blob);
       }
       publish(await qa.ask(form), true);
       router.back();

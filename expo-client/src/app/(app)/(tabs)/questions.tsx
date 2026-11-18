@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { useTheme, type Theme } from '@/lib/qa-theme';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -13,7 +14,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Plus } from 'lucide-react-native';
 import { Post } from '@/components/qa/Post';
-import { qa, subscribe, type Question } from '@/lib/qa';
+import { getViewerId, publishRemoval, qa, subscribe, subscribeRemoval, type Question } from '@/lib/qa';
 
 const TABS = [
   { label: 'Newest', sort: 'newest' },
@@ -28,6 +29,7 @@ export default function QuestionsScreen() {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState(0);
   const [items, setItems] = useState<Question[]>([]);
+  const [viewerId, setViewerId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const cursor = useRef<string | null>(null);
@@ -69,11 +71,20 @@ export default function QuestionsScreen() {
     load(true);
   }, [load]);
 
+  useEffect(() => {
+    void getViewerId().then(setViewerId);
+  }, []);
+
   useEffect(
     () =>
       subscribe((q, isNew) =>
         setItems((old) => (isNew ? [q, ...old] : old.map((o) => (o.id === q.id ? q : o)))),
       ),
+    [],
+  );
+
+  useEffect(
+    () => subscribeRemoval((removedId) => setItems((old) => old.filter((q) => q.id !== removedId))),
     [],
   );
 
@@ -83,11 +94,35 @@ export default function QuestionsScreen() {
       setItems((old) => old.map((q) => (q.id === id ? { ...q, ...p } : q))),
     [],
   );
+  const remove = useCallback((id: string) => {
+    Alert.alert('Delete question?', 'This will also remove its answers and images.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await qa.remove(id);
+            setItems((old) => old.filter((q) => q.id !== id));
+            publishRemoval(id);
+          } catch (e) {
+            Alert.alert('Could not delete question', (e as Error).message);
+          }
+        },
+      },
+    ]);
+  }, []);
   const renderItem = useCallback(
     ({ item }: { item: Question }) => (
-      <Post item={item} kind="questions" onPress={open} onChange={change} />
+      <Post
+        item={item}
+        kind="questions"
+        onPress={open}
+        onChange={change}
+        onDelete={viewerId && item.author?.id === viewerId ? remove : undefined}
+      />
     ),
-    [open, change],
+    [open, change, remove, viewerId],
   );
 
   return (
