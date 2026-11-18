@@ -3,11 +3,9 @@ import type { ReactNode } from 'react';
 import { Image, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  CallToAction,
   DashboardSkeleton,
   Section,
   StatGrid,
-  type Action,
   type Stat,
 } from '@/components/dashboard/DashboardParts';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -21,7 +19,6 @@ type Props = {
   /** Omit to hide the bell. */
   unreadCount?: number;
   stats: Stat[];
-  action: Action;
   footnote?: string;
   hasData: boolean;
   loading: boolean;
@@ -86,7 +83,6 @@ export function DashboardLayout({
   avatarUrl,
   unreadCount,
   stats,
-  action,
   footnote,
   hasData,
   loading,
@@ -103,7 +99,7 @@ export function DashboardLayout({
       return (
         <View className="gap-3">
           <Alert icon={TriangleAlert} variant="destructive">
-            <AlertTitle>Couldn't load your dashboard</AlertTitle>
+            <AlertTitle>Could not load your dashboard</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
           <Button variant="outline" onPress={onRetry}>
@@ -129,10 +125,6 @@ export function DashboardLayout({
               {footnote}
             </Text>
           )}
-        </Section>
-
-        <Section title="Quick action">
-          <CallToAction action={action} />
         </Section>
 
         {children}

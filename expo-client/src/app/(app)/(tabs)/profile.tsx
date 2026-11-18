@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { InfoRow } from '@/components/profile/InfoRow';
+import { MyActivity } from '@/components/profile/MyActivity';
 import { Stat } from '@/components/profile/Stat';
 import { Text } from '@/components/ui/text';
 import { useMe } from '@/hooks/useMe';
@@ -149,6 +150,8 @@ export default function ProfileScreen() {
           <InfoRow icon={Mail} label="Email" value={user.email} />
           <InfoRow icon={ShieldCheck} label="Role" value={user.role} />
         </View>
+
+        <MyActivity userId={user.id} />
       </ScrollView>
     </SafeAreaView>
   );

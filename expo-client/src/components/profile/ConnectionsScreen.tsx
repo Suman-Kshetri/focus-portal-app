@@ -69,7 +69,6 @@ export function ConnectionsScreen({
 
   useEffect(() => {
     cursor.current = null;
-    setItems([]);
     void load(true);
   }, [load]);
 

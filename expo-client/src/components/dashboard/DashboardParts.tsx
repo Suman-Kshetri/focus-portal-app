@@ -1,7 +1,7 @@
-import { Link, type Href } from 'expo-router';
+import { Link } from 'expo-router';
 import { CircleCheck, MessagesSquare, type LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
@@ -9,7 +9,6 @@ import type { QuestionSummary } from '@/hooks/useDashboard';
 import { useThemeColors } from '@/lib/theme';
 
 export type Stat = { label: string; value: number; icon: LucideIcon; color: string };
-export type Action = { label: string; icon: LucideIcon; color: string; href: Href };
 
 // These mirror --chart-2 and --chart-4 in global.css (same in light and dark).
 const ACCENT = '#ff6900';
@@ -69,74 +68,142 @@ export function StatGrid({ stats }: { stats: Stat[] }) {
   );
 }
 
-export function CallToAction({ action }: { action: Action }) {
-  const { label, icon: Icon, href } = action;
+export type AdminUserRow = {
+  _id: string;
+  username?: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  profilePicture?: string;
+  role?: 'user' | 'admin';
+};
+
+export function AdminUserList({ users }: { users: AdminUserRow[] }) {
+  if (users.length === 0) {
+    return (
+      <Text variant="muted" className="py-8 text-center">
+        No users yet
+      </Text>
+    );
+  }
 
   return (
-    <View className="items-center gap-2 rounded-lg bg-muted px-4 py-6">
-      <Text variant="large">Community Q&A</Text>
-      <Text variant="muted" className="text-center">
-        Ask, answer and help others.
-      </Text>
-      <Link href={href} asChild>
-        <Pressable
-          accessibilityRole="button"
-          className="mt-2 h-11 min-w-40 flex-row items-center justify-center gap-2 rounded-lg px-6 active:opacity-80"
-          style={{ backgroundColor: ACCENT }}
-        >
-          <Icon size={18} color="#0c0a09" />
-          <Text className="font-semibold" style={{ color: '#0c0a09' }}>
-            {label}
-          </Text>
-        </Pressable>
-      </Link>
+    <View className="gap-2">
+      {users.map((u) => {
+        const name =
+          [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || u.email || u._id;
+        const username = u.username;
+        const row = (
+          <View className="flex-row items-center gap-3 rounded-lg border border-border bg-muted p-3">
+            <View className="size-11 items-center justify-center overflow-hidden rounded-full bg-card">
+              {u.profilePicture ? (
+                <Image source={{ uri: u.profilePicture }} className="size-11" />
+              ) : (
+                <Text className="font-semibold text-muted-foreground">
+                  {name.charAt(0).toUpperCase()}
+                </Text>
+              )}
+            </View>
+            <View className="flex-1">
+              <Text className="font-medium" numberOfLines={1}>
+                {name}
+              </Text>
+              <Text variant="muted" className="text-xs" numberOfLines={1}>
+                {username ? `@${username}` : u.email ?? 'No username'}
+                {u.email && username ? ` · ${u.email}` : ''}
+              </Text>
+            </View>
+            {u.role === 'admin' ? (
+              <View className="rounded-full bg-card px-2 py-1">
+                <Text className="text-[11px] font-semibold text-muted-foreground">Admin</Text>
+              </View>
+            ) : null}
+          </View>
+        );
+
+        if (!username) return <View key={u._id}>{row}</View>;
+        return (
+          <Link key={u._id} href={`/user/${encodeURIComponent(username)}` as never} asChild>
+            <Pressable accessibilityRole="button" className="active:opacity-80">
+              {row}
+            </Pressable>
+          </Link>
+        );
+      })}
     </View>
   );
 }
 
 function QuestionRow({ question }: { question: QuestionSummary }) {
-  const colors = useThemeColors();
   if (!question) return null;
+  const id = question.id ?? question._id;
+  const author = question.author;
+  const authorName = author?.fullName || (author?.username ? `@${author.username}` : 'Deleted user');
+  const initials = (author?.fullName || author?.username || '?').charAt(0).toUpperCase();
   const solved = !!question.acceptedAnswerId;
-  const Icon = solved ? CircleCheck : MessagesSquare;
 
-  return (
+  const content = (
     <View className="gap-2 rounded-lg border border-border bg-muted p-3">
       <View className="flex-row items-center gap-3">
-        <View
-          className="size-12 items-center justify-center rounded-lg"
-          style={{ backgroundColor: ACCENT }}
-        >
-          <Icon size={22} color="#0c0a09" />
+        <View className="size-11 items-center justify-center overflow-hidden rounded-full bg-card">
+          {author?.avatar ? (
+            <Image source={{ uri: author.avatar }} className="size-11" />
+          ) : (
+            <Text className="font-semibold text-muted-foreground">{initials}</Text>
+          )}
         </View>
-        <View className="flex-1 gap-1">
-          <Text numberOfLines={2} className="font-medium">
-            {question.title ?? 'Untitled question'}
+        <View className="flex-1 gap-0.5">
+          <Text className="text-sm font-semibold" numberOfLines={1}>
+            {authorName}
           </Text>
-          <Text variant="muted" className="text-xs">
-            {solved ? 'Solved' : 'Open'}
-            {question.tags?.length ? ` · ${question.tags.slice(0, 2).join(', ')}` : ''}
-          </Text>
+          {!!author?.username && (
+            <Text variant="muted" className="text-xs" numberOfLines={1}>
+              @{author.username}
+            </Text>
+          )}
         </View>
+        {solved ? <CircleCheck size={18} color={ACCENT} /> : null}
       </View>
-      <View className="flex-row items-center gap-2">
-        <MessagesSquare size={14} color={colors.mutedForeground} />
-        <Text variant="muted" className="text-xs">
-          {question.answersCount ?? 0} answers · {question.votesScore ?? 0} votes
+      <View className="gap-1">
+        <Text numberOfLines={2} className="font-medium">
+          {question.title ?? 'Untitled question'}
+        </Text>
+        <Text variant="muted" className="text-xs" numberOfLines={3}>
+          {question.body ?? ''}
         </Text>
       </View>
+      <Text variant="muted" className="text-xs">
+        ...more
+      </Text>
     </View>
+  );
+
+  if (!id) return content;
+  return (
+    <Link href={`/question/${id}` as never} asChild>
+      <Pressable accessibilityRole="button" className="active:opacity-80">
+        {content}
+      </Pressable>
+    </Link>
   );
 }
 
-export function QuestionList({ questions }: { questions: QuestionSummary[] }) {
+export function QuestionList({
+  questions,
+  emptyText = 'No questions yet',
+}: {
+  questions: QuestionSummary[];
+  emptyText?: string;
+}) {
   const colors = useThemeColors();
 
   if (questions.length === 0) {
     return (
       <View className="items-center gap-2 py-8">
         <MessagesSquare size={28} color={colors.mutedForeground} />
-        <Text variant="muted">No questions yet</Text>
+        <Text variant="muted" className="text-center">
+          {emptyText}
+        </Text>
       </View>
     );
   }
