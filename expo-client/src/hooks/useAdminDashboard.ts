@@ -7,7 +7,10 @@ import { toList } from '@/lib/toList';
 export type AdminUser = {
   _id: string;
   username?: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
+  profilePicture?: string;
   role?: 'user' | 'admin';
 };
 
