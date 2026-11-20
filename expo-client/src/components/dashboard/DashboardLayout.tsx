@@ -1,4 +1,4 @@
-import { Bell, CloudOff, TriangleAlert, User } from 'lucide-react-native';
+import { CloudOff, TriangleAlert, User } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Image, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,16 +8,16 @@ import {
   StatGrid,
   type Stat,
 } from '@/components/dashboard/DashboardParts';
+import { NotificationBell } from '@/components/dashboard/NotificationBell';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
+import { useUnreadCount } from '@/hooks/useNotifications';
 import { useThemeColors } from '@/lib/theme';
 
 type Props = {
   name: string;
   avatarUrl?: string;
-  /** Omit to hide the bell. */
-  unreadCount?: number;
   stats: Stat[];
   footnote?: string;
   hasData: boolean;
@@ -36,11 +36,7 @@ function greeting(): string {
   return 'Good evening';
 }
 
-function Header({
-  name,
-  avatarUrl,
-  unreadCount,
-}: Pick<Props, 'name' | 'avatarUrl' | 'unreadCount'>) {
+function Header({ name, avatarUrl }: Pick<Props, 'name' | 'avatarUrl'>) {
   const colors = useThemeColors();
 
   return (
@@ -58,22 +54,7 @@ function Header({
         </Text>
         <Text variant="muted">Welcome to FocusPortal</Text>
       </View>
-      {unreadCount !== undefined && (
-        <View
-          accessible
-          accessibilityLabel={`${unreadCount} unread notifications`}
-          className="size-12 items-center justify-center rounded-lg border border-border bg-card"
-        >
-          <Bell size={20} color={colors.primary} />
-          {unreadCount > 0 && (
-            <View className="absolute right-1 top-1 min-w-5 items-center rounded-full bg-destructive px-1">
-              <Text className="text-[10px] font-bold text-destructive-foreground">
-                {unreadCount > 99 ? '99+' : unreadCount}
-              </Text>
-            </View>
-          )}
-        </View>
-      )}
+      <NotificationBell />
     </View>
   );
 }
@@ -81,7 +62,6 @@ function Header({
 export function DashboardLayout({
   name,
   avatarUrl,
-  unreadCount,
   stats,
   footnote,
   hasData,
@@ -92,6 +72,12 @@ export function DashboardLayout({
   onRetry,
   children,
 }: Props) {
+  const { refreshCount } = useUnreadCount();
+  const handleRefresh = () => {
+    void refreshCount();
+    onRefresh();
+  };
+
   const renderBody = () => {
     if (!hasData && loading) return <DashboardSkeleton stats={stats.length} />;
 
@@ -137,9 +123,9 @@ export function DashboardLayout({
       <ScrollView
         contentContainerClassName="gap-4 px-4 pb-6 pt-4"
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
       >
-        <Header name={name} avatarUrl={avatarUrl} unreadCount={hasData ? unreadCount : undefined} />
+        <Header name={name} avatarUrl={avatarUrl} />
         {renderBody()}
       </ScrollView>
     </SafeAreaView>
