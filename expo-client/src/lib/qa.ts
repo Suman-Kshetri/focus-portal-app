@@ -19,9 +19,12 @@ type Base = {
   body: string;
   author: Author;
   votesScore: number;
+  upvotes?: number;
+  downvotes?: number;
   myVote: Vote;
   createdAt: string;
 };
+export type VoteResult = { votesScore: number; myVote: Vote; upvotes?: number; downvotes?: number };
 export type Question = Base & {
   title: string;
   tags: string[];
@@ -159,7 +162,7 @@ export const qa = {
       answerId ? { answerId } : undefined,
     ),
   vote: (kind: 'questions' | 'answers', id: string, value: Vote) =>
-    api(`/api/${kind}/${id}/vote`, value ? 'PUT' : 'DELETE', value ? { value } : undefined),
+    api<VoteResult>(`/api/${kind}/${id}/vote`, value ? 'PUT' : 'DELETE', value ? { value } : undefined),
 };
 
 // Keeps the feed in step with changes made on other screens.

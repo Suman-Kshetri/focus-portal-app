@@ -103,7 +103,13 @@ export function Avatar({ author, onPress }: { author: Author; onPress?: () => vo
   );
 }
 
-type Votable = { id: string; votesScore: number; myVote: Vote };
+type Votable = {
+  id: string;
+  votesScore: number;
+  upvotes?: number;
+  downvotes?: number;
+  myVote: Vote;
+};
 
 function VoteBar({
   kind,
@@ -120,13 +126,26 @@ function VoteBar({
   const cast = async (pressed: 1 | -1) => {
     if (busy.current) return;
     busy.current = true;
-    const { myVote, votesScore } = item;
+    const { myVote, votesScore, upvotes, downvotes } = item;
     const next: Vote = myVote === pressed ? 0 : pressed;
-    onChange(item.id, { myVote: next, votesScore: votesScore + next - myVote });
+    // How one side's count moves when the vote changes from myVote to next.
+    const moved = (side: 1 | -1) => Number(next === side) - Number(myVote === side);
+    const split = upvotes !== undefined && downvotes !== undefined;
+
+    onChange(item.id, {
+      myVote: next,
+      votesScore: votesScore + next - myVote,
+      ...(split ? { upvotes: upvotes + moved(1), downvotes: downvotes + moved(-1) } : {}),
+    });
     try {
-      await qa.vote(kind, item.id, next);
+      const saved = await qa.vote(kind, item.id, next);
+      // Replace the guess with the server totals, which include other people's votes.
+      onChange(item.id, {
+        votesScore: saved.votesScore,
+        ...(split ? { upvotes: saved.upvotes, downvotes: saved.downvotes } : {}),
+      });
     } catch (e) {
-      onChange(item.id, { myVote, votesScore });
+      onChange(item.id, { myVote, votesScore, upvotes, downvotes });
       Alert.alert('Vote not saved', (e as Error).message);
     } finally {
       busy.current = false;
@@ -134,16 +153,33 @@ function VoteBar({
   };
   const up = item.myVote === 1;
   const down = item.myVote === -1;
+  const split = item.upvotes !== undefined && item.downvotes !== undefined;
   return (
     <View style={s.row}>
-      <Pressable hitSlop={8} onPress={() => cast(1)} accessibilityLabel="Upvote">
+      <Pressable
+        hitSlop={8}
+        onPress={() => cast(1)}
+        accessibilityRole="button"
+        accessibilityLabel="Upvote"
+        style={s.row}
+      >
         <ArrowBigUp size={20} color={up ? c.up : c.dim} fill={up ? c.up : 'none'} />
+        {split && <Text style={[s.dim, up && { color: c.up }]}>{item.upvotes}</Text>}
       </Pressable>
-      <Text style={[s.dim, up && { color: c.up }, down && { color: c.down }]}>
-        {item.votesScore}
-      </Text>
-      <Pressable hitSlop={8} onPress={() => cast(-1)} accessibilityLabel="Downvote">
+      {!split && (
+        <Text style={[s.dim, up && { color: c.up }, down && { color: c.down }]}>
+          {item.votesScore}
+        </Text>
+      )}
+      <Pressable
+        hitSlop={8}
+        onPress={() => cast(-1)}
+        accessibilityRole="button"
+        accessibilityLabel="Downvote"
+        style={s.row}
+      >
         <ArrowBigDown size={20} color={down ? c.down : c.dim} fill={down ? c.down : 'none'} />
+        {split && <Text style={[s.dim, down && { color: c.down }]}>{item.downvotes}</Text>}
       </Pressable>
     </View>
   );
