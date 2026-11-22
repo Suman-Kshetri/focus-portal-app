@@ -2,6 +2,8 @@ import { Types, type ClientSession } from "mongoose";
 import { Vote, type VoteTargetType } from "./vote.model.js";
 import type { VoteState, VoteValue } from "../../types/question.types.js";
 
+export type VoteCounts = { upvotes: number; downvotes: number };
+
 const DUPLICATE_KEY = 11000;
 
 const isDuplicateKey = (error: unknown): boolean =>
@@ -68,6 +70,35 @@ export const voteRepository = {
       .lean()
       .exec();
     return new Map(votes.map((vote) => [vote.target.toString(), vote.value as VoteValue]));
+  },
+
+  /** Up and down totals for many targets in one query. Targets without votes are absent. */
+  countForTargets: async (
+    targetType: VoteTargetType,
+    targets: string[],
+    session?: ClientSession | null,
+  ): Promise<Map<string, VoteCounts>> => {
+    if (targets.length === 0) return new Map();
+    const query = Vote.aggregate<{ _id: Types.ObjectId } & VoteCounts>([
+      {
+        $match: {
+          targetType,
+          target: { $in: targets.map((target) => new Types.ObjectId(target)) },
+        },
+      },
+      {
+        $group: {
+          _id: "$target",
+          upvotes: { $sum: { $cond: [{ $eq: ["$value", 1] }, 1, 0] } },
+          downvotes: { $sum: { $cond: [{ $eq: ["$value", -1] }, 1, 0] } },
+        },
+      },
+    ]);
+    if (session) query.session(session);
+    const rows = await query.exec();
+    return new Map(
+      rows.map(({ _id, upvotes, downvotes }) => [_id.toString(), { upvotes, downvotes }]),
+    );
   },
 
   deleteForTargets: (

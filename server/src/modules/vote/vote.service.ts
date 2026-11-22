@@ -28,6 +28,8 @@ const TARGETS: Record<VoteTargetType, Votable> = {
 export interface VoteResult {
   votesScore: number;
   myVote: VoteState;
+  upvotes: number;
+  downvotes: number;
 }
 
 export const voteService = {
@@ -68,7 +70,10 @@ export const voteService = {
         ? notificationService.notifyVote(params, session)
         : notificationService.removeVote(params, session));
 
-      return { votesScore, myVote: value };
+      const counts = await voteRepository.countForTargets(targetType, [targetId], session);
+      const { upvotes, downvotes } = counts.get(targetId) ?? { upvotes: 0, downvotes: 0 };
+
+      return { votesScore, myVote: value, upvotes, downvotes };
     });
   },
 };
