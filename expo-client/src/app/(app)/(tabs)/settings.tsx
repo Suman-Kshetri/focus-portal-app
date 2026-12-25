@@ -1,0 +1,79 @@
+import { Contrast, LogOut } from 'lucide-react-native';
+import { useColorScheme } from 'nativewind';
+import { useEffect, useState } from 'react';
+import { Switch, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Row } from '@/components/profile/Row';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Text } from '@/components/ui/text';
+import { useAuth } from '@/providers/AuthProvider';
+
+export default function SettingsScreen() {
+  const { signOut } = useAuth();
+  const { colorScheme, setColorScheme } = useColorScheme();
+  const [dark, setDark] = useState(colorScheme === 'dark');
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  useEffect(() => {
+    setDark(colorScheme === 'dark');
+  }, [colorScheme]);
+
+  const toggleDark = () => {
+    const next = !dark;
+    setDark(next);
+    setColorScheme(next ? 'dark' : 'light');
+  };
+
+  return (
+    <SafeAreaView edges={['top']} className="flex-1 bg-background">
+      <View className="gap-3 p-4">
+        <Text className="text-3xl font-bold">Settings</Text>
+
+        <Row
+          icon={Contrast}
+          label="Dark mode"
+          onPress={toggleDark}
+          right={
+            <View pointerEvents="none">
+              <Switch
+                value={dark}
+                trackColor={{ false: '#a8a29e', true: '#ff6900' }}
+                thumbColor="#ffffff"
+              />
+            </View>
+          }
+        />
+
+        <Row icon={LogOut} label="Sign out" onPress={() => setConfirmOpen(true)} />
+      </View>
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Sign out?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You'll need to sign in again to use your account.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              <Text>Cancel</Text>
+            </AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive" onPress={() => void signOut()}>
+              <Text className="text-white">Sign out</Text>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </SafeAreaView>
+  );
+}
