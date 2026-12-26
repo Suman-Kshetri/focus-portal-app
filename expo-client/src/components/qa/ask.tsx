@@ -3,6 +3,7 @@ import { useTheme, type Theme } from '@/lib/qa-theme';
 import {
   Alert,
   Image,
+  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -83,89 +84,96 @@ export default function AskScreen() {
   };
 
   return (
-    <ScrollView
-      style={s.screen}
-      contentContainerStyle={s.content}
-      keyboardShouldPersistTaps="handled"
-    >
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: 'Ask',
-          headerStyle: { backgroundColor: c.bg },
-          headerTintColor: c.text,
-          headerRight: () => (
-            <Pressable onPress={post} disabled={!ready} style={[s.button, !ready && s.off]}>
-              <Text style={s.buttonText}>Post</Text>
-            </Pressable>
-          ),
-        }}
-      />
-      <View style={s.group}>
-        <Text style={s.label}>Title</Text>
-        <TextInput
-          {...field('title')}
-          value={title}
-          onChangeText={setTitle}
-          maxLength={150}
-          placeholder="What do you want to know?"
+    <KeyboardAvoidingView style={s.screen} behavior="padding">
+      <ScrollView
+        style={s.screen}
+        contentContainerStyle={s.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        <Stack.Screen
+          options={{
+            headerShown: true,
+            title: 'Ask',
+            headerStyle: { backgroundColor: c.bg },
+            headerTintColor: c.text,
+            headerRight: () => (
+              <Pressable onPress={post} disabled={!ready} style={[s.button, !ready && s.off]}>
+                <Text style={s.buttonText}>Post</Text>
+              </Pressable>
+            ),
+          }}
         />
-        <Text style={s.hint}>At least 10 characters</Text>
-      </View>
-      <View style={s.group}>
-        <Text style={s.label}>Details</Text>
-        <TextInput
-          {...field('body')}
-          style={[...field('body').style, s.body]}
-          value={body}
-          onChangeText={setBody}
-          maxLength={5000}
-          multiline
-          placeholder="Describe your question"
-        />
-      </View>
-      <View style={s.group}>
-        <Text style={s.label}>Tags</Text>
-        <TextInput
-          {...field('tags')}
-          value={tags}
-          onChangeText={setTags}
-          autoCapitalize="none"
-          placeholder="react, database, exam"
-        />
-        <Text style={s.hint}>Up to 5, separated by commas</Text>
-      </View>
-      <View style={s.photos}>
-        {images.map((asset) => (
-          <View key={asset.uri}>
-            <Image source={{ uri: asset.uri }} style={s.thumb} />
+        <View style={s.group}>
+          <Text style={s.label}>Title</Text>
+          <TextInput
+            {...field('title')}
+            value={title}
+            onChangeText={setTitle}
+            maxLength={150}
+            placeholder="What do you want to know?"
+          />
+          <Text style={s.hint}>At least 10 characters</Text>
+        </View>
+        <View style={s.group}>
+          <Text style={s.label}>Details</Text>
+          <TextInput
+            {...field('body')}
+            style={[...field('body').style, s.body]}
+            value={body}
+            onChangeText={setBody}
+            maxLength={5000}
+            multiline
+            placeholder="Describe your question"
+          />
+        </View>
+        <View style={s.group}>
+          <Text style={s.label}>Tags</Text>
+          <TextInput
+            {...field('tags')}
+            value={tags}
+            onChangeText={setTags}
+            autoCapitalize="none"
+            placeholder="react, database, exam"
+          />
+          <Text style={s.hint}>Up to 5, separated by commas</Text>
+        </View>
+        <View style={s.photos}>
+          {images.map((asset) => (
+            <View key={asset.uri}>
+              <Image source={{ uri: asset.uri }} style={s.thumb} />
+              <Pressable
+                style={s.remove}
+                hitSlop={10}
+                accessibilityLabel="Remove photo"
+                onPress={() => setImages((old) => old.filter((a) => a.uri !== asset.uri))}
+              >
+                <X size={14} color={c.onPrimary} />
+              </Pressable>
+            </View>
+          ))}
+          {images.length < MAX_IMAGES && (
             <Pressable
-              style={s.remove}
-              hitSlop={10}
-              accessibilityLabel="Remove photo"
-              onPress={() => setImages((old) => old.filter((a) => a.uri !== asset.uri))}
+              style={[s.thumb, s.add]}
+              onPress={pickImages}
+              accessibilityLabel="Add photos"
             >
-              <X size={14} color={c.onPrimary} />
+              <ImagePlus size={22} color={c.dim} />
+              <Text style={s.hint}>
+                {images.length}/{MAX_IMAGES}
+              </Text>
             </Pressable>
-          </View>
-        ))}
-        {images.length < MAX_IMAGES && (
-          <Pressable style={[s.thumb, s.add]} onPress={pickImages} accessibilityLabel="Add photos">
-            <ImagePlus size={22} color={c.dim} />
-            <Text style={s.hint}>
-              {images.length}/{MAX_IMAGES}
-            </Text>
-          </Pressable>
-        )}
-      </View>
-    </ScrollView>
+          )}
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = (c: Theme) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.bg },
-    content: { padding: 16, gap: 16 },
+    content: { padding: 16, gap: 16, paddingBottom: 48 },
     group: { gap: 6 },
     label: { color: c.text, fontSize: 14, fontWeight: '600' },
     hint: { color: c.dim, fontSize: 12 },
