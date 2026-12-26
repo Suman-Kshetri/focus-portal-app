@@ -1,130 +1,127 @@
 # FocusPortal
 
-A full-stack developer community platform where developers can ask questions, share knowledge, connect with other developers, and grow together.
-
-## Overview
-
-**FocusPortal** is a developer-focused Q&A platform designed to help programmers collaborate, solve technical problems, and exchange knowledge.
-
-Users can publish questions, provide answers, interact with posts, follow other developers, and receive real-time notifications about relevant activities.
-
-The platform aims to create a collaborative environment where developers can learn from one another and build meaningful connections.
+A study companion for students and developers: ask and answer questions, keep study files in cloud folders and stay up to date, all from one Android app.
 
 ## Features
 
-### Authentication & Authorization
-- User registration and login.
-- JWT-based authentication.
-- Protected routes and authenticated actions.
+- **Q&A:** questions with tags and images, answers, voting, accepted answers, and newest, top and unanswered feeds
+- **Files:** folders, uploads and search, with a per-user storage limit
+- **Social:** public profiles and following
+- **Activity:** dashboard counts and in-app notifications
+- **Sign-in:** Google, with the app's own access and refresh token sessions
 
-### Questions & Answers
-- Create, update, and delete questions.
-- Organize questions using tags (maximum 5 tags per question).
-- Post answers to questions.
-- Comment on questions and answers.
-- Vote on questions and answers.
-- Mark answers as accepted.
-
-### User Interactions
-- Follow and unfollow other developers.
-- View followers and following lists.
-- Explore developer profiles.
-
-### Notifications
-- Receive notifications for important activities.
-- Follow notifications.
-- Answer and comment notifications.
-- Vote notifications.
-- Accepted-answer notifications.
-- Real-time communication using Socket.IO.
-
-### Media & Email
-- Cloudinary integration for media uploads.
-- Resend integration for email delivery.
-
-## Project Structure
+## Architecture
 
 ```text
-FocusPortal/
-├── client/
-│   └── src/
-│       ├── components/
-│       ├── routes/
-│       ├── hooks/
-│       ├── lib/
-│       ├── services/
-│       ├── stores/
-│       └── ...
-│
-├── server/
-│   └── src/
-│       ├── common/
-│       ├── config/
-│       ├── modules/
-│       │   ├── user/
-│       │   ├── follow/
-│       │   ├── question/
-│       │   ├── answer/
-│       │   ├── comment/
-│       │   ├── vote/
-│       │   └── notification/
-│       ├── middleware/
-│       └── ...
-│
-└── README.md
+ Android app (Expo)        Website (Next.js)
+         |                        |
+         | HTTPS /api             | APK download, privacy policy
+         v                        v
+   API (Express)             Static pages
+         |
+         +-- MongoDB      data
+         +-- Cloudinary   images
+         +-- Tigris       files
+         +-- Arcjet       abuse protection
 ```
 
-## Getting Started
+## Tech stack
 
-Follow these steps to run FocusPortal locally.
+| Part    | Stack                                                                           |
+| ------- | ------------------------------------------------------------------------------- |
+| Mobile  | React Native, Expo, expo-router, NativeWind, React Native Reusables, TypeScript |
+| API     | Node.js, Express, TypeScript, MongoDB (Mongoose)                                |
+| Website | Next.js 16, React 19, Tailwind CSS v4, Base UI                                  |
 
-### Prerequisites
+## Repository layout
 
-- Node.js
-- npm, pnpm, or another compatible package manager
-- MongoDB instance
-- Cloudinary account (for media uploads)
-- Resend account (for email functionality)
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/Suman-Kshetri/focus-portal-app.git
-
-cd focus-portal-app
+```text
+mobile/    Android app
+server/    REST API
+web/       Website
 ```
 
-### 2. Backend Setup
+## Getting started
+
+Requires Node.js 20.19 or newer, pnpm for the app and API, a MongoDB database and an Android phone or emulator.
+
+### 1. API
 
 ```bash
 cd server
-
-npm install
+pnpm install
+cp .env.example .env
+pnpm dev
 ```
-Start the backend:
+
+| Variable                                                               | Purpose             |
+| ---------------------------------------------------------------------- | ------------------- |
+| `PORT`                                                                 | API port            |
+| `MONGODB_URI`, `DB_NAME`                                               | Database connection |
+| `ACCESS_TOKEN_SECRET`, `ACCESS_TOKEN_EXPIRY`                           | Access tokens       |
+| `REFRESH_TOKEN_SECRET`, `REFRESH_TOKEN_EXPIRY`                         | Refresh tokens      |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Image storage       |
+| `CLIENT_URL`                                                           | Allowed web origin  |
+
+Google sign-in, Tigris and Arcjet need their own keys too. Use the names in your `.env.example`.
+
+### 2. Mobile app
 
 ```bash
+cd mobile
+pnpm install
+pnpm expo run:android
+```
+
+Set the API base URL and Google client ID in the app's environment file. On a physical phone, `localhost` points to the phone itself, so use your computer's LAN IP or the deployed API.
+
+Build for release with EAS:
+
+```bash
+eas build -p android --profile preview      # APK for testers (set buildType to apk)
+eas build -p android --profile production   # AAB for Play Store
+```
+
+### 3. Website
+
+```bash
+cd web
+npm install
+cp .env.example .env.local
 npm run dev
 ```
 
-### 3. Frontend Setup
+| Variable                    | Purpose                             |
+| --------------------------- | ----------------------------------- |
+| `NEXT_PUBLIC_APK_URL`       | Link to the signed APK              |
+| `NEXT_PUBLIC_CONTACT_EMAIL` | Support address on the privacy page |
 
-Open another terminal:
+## API overview
 
-```bash
-cd client
+All paths start with `/api`.
 
-npm install
-```
+| Area          | Endpoints                                                                                       |
+| ------------- | ----------------------------------------------------------------------------------------------- |
+| Auth          | `/auth/google`, `/auth/refresh`, `/auth/logout`                                                 |
+| Users         | `/users/me`, `/users/profile`, `/users/profile/:username`                                       |
+| Follow        | `/users/:username/follow`, `/followers`, `/following`                                           |
+| Questions     | `/questions`, `/questions/:id`, `/questions/:id/vote`                                           |
+| Answers       | `/questions/:id/answers`, `/questions/:id/accepted-answer`, `/answers/:id`, `/answers/:id/vote` |
+| Notifications | `/notifications`, `/unread-count`, `/read-all`, `/:id/read`                                     |
+| Admin         | `/admin/users`, `/admin/users/:id`                                                              |
 
-Configure the frontend environment variables in a `.env` file.
+## Deployment
 
-```env
-VITE_API_URL=http://localhost:8000
-```
+- **API:** Vercel. Add the environment variables in the project settings.
+- **Website:** Vercel, with `web` as the Root Directory.
+- **App:** APK through the website for testing, AAB through Google Play for release.
 
-Start the frontend:
+## Security
 
-```bash
-npm run dev
-```
+- Never commit `.env` files.
+- Keep secrets out of the app and out of `NEXT_PUBLIC_` variables, since both can be read by users.
+
+## Roadmap
+
+- [ ] Account deletion in the app and through a web link
+- [ ] Play Store release
