@@ -41,8 +41,15 @@ export async function request<T>(path: string, init: RequestInit, timeoutMs = 15
   try {
     res = await fetch(`${API_URL}${path}`, { ...init, signal: controller.signal });
     text = await res.text();
-  } catch {
-    throw new ApiError(0, controller.signal.aborted ? 'Request timed out' : 'Network error');
+  } catch (e) {
+    const reason = e instanceof Error && e.message ? e.message : '';
+    const message = controller.signal.aborted
+      ? 'Request timed out'
+      : __DEV__ && reason
+        ? `Network error: ${reason}`
+        : 'Network error';
+    if (__DEV__) console.warn('[request] failed:', path, e);
+    throw new ApiError(0, message);
   } finally {
     clearTimeout(timer);
   }
@@ -54,7 +61,23 @@ export async function request<T>(path: string, init: RequestInit, timeoutMs = 15
     /* non-JSON body */
   }
 
-  if (!res.ok) throw new ApiError(res.status, json?.message ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    const message =
+      res.status === 413
+        ? 'Upload is too large (max 4 MB per request).'
+        : json?.message ?? (text ? `HTTP ${res.status}: ${text.slice(0, 120)}` : `HTTP ${res.status}`);
+    const details = Array.isArray(json?.errors)
+      ? json.errors
+          .map((i: { path?: unknown; message?: unknown }) => {
+            const path = typeof i?.path === 'string' && i.path ? `${i.path}: ` : '';
+            const text = typeof i?.message === 'string' ? i.message : '';
+            return `${path}${text}`.trim();
+          })
+          .filter(Boolean)
+          .join('; ')
+      : '';
+    throw new ApiError(res.status, details ? `${message}: ${details}` : message);
+  }
   return (json && typeof json === 'object' && 'data' in json ? json.data : json) as T;
 }
 

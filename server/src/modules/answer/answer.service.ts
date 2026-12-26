@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type QueryFilter } from "mongoose";
+import { Types, type QueryFilter } from "mongoose";
 import { notificationService } from "../notification/notification.service.js";
 import type { AnswerSchemaTypes } from "./answer.model.js";
 import { toAnswerDTO } from "../queston/dto/question.presenter.js";
@@ -9,7 +9,6 @@ import type { AnswerDTO, AnswerRecord, PageResult, Viewer } from "../../types/qu
 import { ApiError } from "../../common/errors/api-error.js";
 import { decodeKeyset, encodeKeyset, keysetFilter } from "../../utils/cursor.js";
 import type { ListAnswersQuery } from "../queston/question.validator.js";
-import { withTransaction } from "../../db/transaction.js";
 
 const questionNotFound = () => new ApiError(404, "Question not found");
 const answerNotFound = () => new ApiError(404, "Answer not found");
@@ -30,26 +29,20 @@ const toDTOs = async (
 };
 
 /** Removes the notification sent for the previously accepted answer, if any. */
-const retractAccepted = async (
-  question: {
-    _id: Types.ObjectId;
-    author: Types.ObjectId;
-    acceptedAnswer?: Types.ObjectId | null;
-  },
-  session?: ClientSession | null,
-) => {
+const retractAccepted = async (question: {
+  _id: Types.ObjectId;
+  author: Types.ObjectId;
+  acceptedAnswer?: Types.ObjectId | null;
+}) => {
   if (!question.acceptedAnswer) return;
-  const previous = await answerRepository.findMeta(question.acceptedAnswer.toString(), session);
+  const previous = await answerRepository.findMeta(question.acceptedAnswer.toString());
   if (!previous) return;
-  await notificationService.removeAcceptedAnswer(
-    {
-      from: question.author,
-      to: previous.author,
-      question: question._id,
-      answer: previous._id,
-    },
-    session,
-  );
+  await notificationService.removeAcceptedAnswer({
+    from: question.author,
+    to: previous.author,
+    question: question._id,
+    answer: previous._id,
+  });
 };
 
 export const answerService = {
@@ -74,38 +67,29 @@ export const answerService = {
   },
 
   async create(viewer: Viewer, questionId: string, body: string): Promise<AnswerDTO> {
-    const created = await withTransaction(async (session) => {
-      const question = await questionRepository.findMeta(questionId, session);
-      if (!question) throw questionNotFound();
+    const question = await questionRepository.findMeta(questionId);
+    if (!question) throw questionNotFound();
 
-      const answer = await answerRepository.create(
-        {
-          question: question._id.toString(),
-          author: viewer.id,
-          body,
-        },
-        session,
-      );
-      const updated = await questionRepository.incAnswersCount(question._id.toString(), 1, session);
-      if (updated.matchedCount !== 1) throw questionNotFound();
-      await notificationService.notifyAnswer(
-        {
+    const created = await answerRepository.create({
+      question: questionId,
+      author: viewer.id,
+      body,
+    });
+    const [record] = await Promise.all([
+      answerRepository.findRecordById(created._id.toString()),
+      questionRepository.incAnswersCount(questionId, 1),
+      // A failed notification must not fail a saved answer (a retry would post it twice).
+      notificationService
+        .notifyAnswer({
           from: new Types.ObjectId(viewer.id),
           to: question.author,
           question: question._id,
-          answer: answer._id,
-        },
-        session,
-      );
-      return answer;
-    });
-
-    const [record, question] = await Promise.all([
-      answerRepository.findRecordById(created._id.toString()),
-      questionRepository.findMeta(created.question.toString()),
+          answer: created._id,
+        })
+        .catch((e) => console.error("Answer notification failed:", e)),
     ]);
     if (!record) throw answerNotFound();
-    const [dto] = await toDTOs(viewer, [record], question?.acceptedAnswer?.toString() ?? null);
+    const [dto] = await toDTOs(viewer, [record], question.acceptedAnswer?.toString() ?? null);
     return dto as AnswerDTO;
   },
 
@@ -128,14 +112,14 @@ export const answerService = {
       filter.$and = [keysetFilter("votesScore", decodeKeyset(query.cursor, "number"), "asc")];
     }
 
-    const rows = await answerRepository.findRecords(filter, query.limit + 1);
+    const [rows, accepted] = await Promise.all([
+      answerRepository.findRecords(filter, query.limit + 1),
+      !query.cursor && acceptedId ? answerRepository.findRecordById(acceptedId) : null,
+    ]);
     const hasMore = rows.length > query.limit;
     const page = hasMore ? rows.slice(0, query.limit) : rows;
 
-    if (!query.cursor && acceptedId) {
-      const accepted = await answerRepository.findRecordById(acceptedId);
-      if (accepted) page.unshift(accepted);
-    }
+    if (accepted) page.unshift(accepted);
 
     const last = page[page.length - 1];
     return {
@@ -163,76 +147,55 @@ export const answerService = {
   },
 
   async remove(viewer: Viewer, answerId: string): Promise<void> {
-    await withTransaction(async (session) => {
-      const answer = await answerRepository.findDocById(answerId, session);
-      if (!answer) throw answerNotFound();
-      if (answer.author.toString() !== viewer.id && viewer.role !== "admin") {
-        throw new ApiError(403, "You can only delete your own answers");
-      }
+    const answer = await answerRepository.findDocById(answerId);
+    if (!answer) throw answerNotFound();
+    if (answer.author.toString() !== viewer.id && viewer.role !== "admin") {
+      throw new ApiError(403, "You can only delete your own answers");
+    }
 
-      const deleted = await answerRepository.deleteById(answerId, session);
-      if (deleted.deletedCount !== 1) throw answerNotFound();
-
-      const questionId = answer.question.toString();
-      await questionRepository.incAnswersCount(questionId, -1, session);
-      await questionRepository.clearAcceptedIf(questionId, answerId, session);
-      await voteRepository.deleteForTargets("Answer", [answerId], session);
-      await notificationService.removeForContent("answer", answer._id, session);
-    });
+    const questionId = answer.question.toString();
+    await answerRepository.deleteById(answerId);
+    await Promise.all([
+      questionRepository.incAnswersCount(questionId, -1),
+      questionRepository.clearAcceptedIf(questionId, answerId),
+      voteRepository.deleteForTargets("Answer", [answerId]),
+      notificationService.removeForContent("answer", answer._id),
+    ]);
   },
 
   /** Only the question's author may accept; accepting another answer replaces the previous one. */
   async accept(viewer: Viewer, questionId: string, answerId: string): Promise<string> {
-    return withTransaction(async (session) => {
-      const question = await questionRepository.findMeta(questionId, session);
-      if (!question) throw questionNotFound();
-      if (question.author.toString() !== viewer.id) {
-        throw new ApiError(403, "Only the question author can accept an answer");
-      }
+    const question = await questionRepository.findMeta(questionId);
+    if (!question) throw questionNotFound();
+    if (question.author.toString() !== viewer.id) {
+      throw new ApiError(403, "Only the question author can accept an answer");
+    }
 
-      const answer = await answerRepository.findMeta(answerId, session);
-      if (!answer || !answer.question.equals(question._id)) {
-        throw new ApiError(404, "Answer not found for this question");
-      }
+    const answer = await answerRepository.findMeta(answerId);
+    if (!answer || answer.question.toString() !== questionId) {
+      throw new ApiError(404, "Answer not found for this question");
+    }
 
-      const canonicalAnswerId = answer._id.toString();
-      if (question.acceptedAnswer?.equals(answer._id)) return canonicalAnswerId;
+    if (question.acceptedAnswer?.toString() === answerId) return answerId; // no repeat notification
 
-      await retractAccepted(question, session);
-      const updated = await questionRepository.setAcceptedAnswer(
-        question._id.toString(),
-        canonicalAnswerId,
-        session,
-      );
-      if (updated.matchedCount !== 1) throw questionNotFound();
-      await notificationService.notifyAcceptedAnswer(
-        {
-          from: question.author,
-          to: answer.author,
-          question: question._id,
-          answer: answer._id,
-        },
-        session,
-      );
-      return canonicalAnswerId;
+    await questionRepository.setAcceptedAnswer(questionId, answerId);
+    await retractAccepted(question);
+    await notificationService.notifyAcceptedAnswer({
+      from: question.author,
+      to: answer.author,
+      question: question._id,
+      answer: answer._id,
     });
+    return answerId;
   },
 
   async unaccept(viewer: Viewer, questionId: string): Promise<void> {
-    await withTransaction(async (session) => {
-      const question = await questionRepository.findMeta(questionId, session);
-      if (!question) throw questionNotFound();
-      if (question.author.toString() !== viewer.id) {
-        throw new ApiError(403, "Only the question author can change the accepted answer");
-      }
-      if (!question.acceptedAnswer) return;
-      const updated = await questionRepository.setAcceptedAnswer(
-        question._id.toString(),
-        null,
-        session,
-      );
-      if (updated.matchedCount !== 1) throw questionNotFound();
-      await retractAccepted(question, session);
-    });
+    const question = await questionRepository.findMeta(questionId);
+    if (!question) throw questionNotFound();
+    if (question.author.toString() !== viewer.id) {
+      throw new ApiError(403, "Only the question author can change the accepted answer");
+    }
+    await questionRepository.setAcceptedAnswer(questionId, null);
+    await retractAccepted(question);
   },
 };

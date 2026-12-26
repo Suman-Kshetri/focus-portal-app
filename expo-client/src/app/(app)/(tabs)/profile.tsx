@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { InfoRow } from '@/components/profile/InfoRow';
+import { MyActivity } from '@/components/profile/MyActivity';
 import { Stat } from '@/components/profile/Stat';
 import { Text } from '@/components/ui/text';
 import { useMe } from '@/hooks/useMe';
@@ -129,8 +130,16 @@ export default function ProfileScreen() {
             </View>
 
             <View className="mt-4 flex-row rounded-2xl bg-muted">
-              <Stat label="Followers" value={user.followersCount} />
-              <Stat label="Following" value={user.followingCount} />
+              <Stat
+                label="Followers"
+                value={user.followersCount}
+                onPress={() => router.push(`/user/${encodeURIComponent(user.username)}/followers` as Href)}
+              />
+              <Stat
+                label="Following"
+                value={user.followingCount}
+                onPress={() => router.push(`/user/${encodeURIComponent(user.username)}/following` as Href)}
+              />
             </View>
           </View>
         </View>
@@ -141,6 +150,8 @@ export default function ProfileScreen() {
           <InfoRow icon={Mail} label="Email" value={user.email} />
           <InfoRow icon={ShieldCheck} label="Role" value={user.role} />
         </View>
+
+        <MyActivity userId={user.id} />
       </ScrollView>
     </SafeAreaView>
   );

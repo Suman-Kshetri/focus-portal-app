@@ -1,45 +1,9 @@
-import type { Href } from 'expo-router';
 import { CircleCheck, CircleHelp, MessagesSquare, Users } from 'lucide-react-native';
-import { View } from 'react-native';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
-import { Section, type Action } from '@/components/dashboard/DashboardParts';
-import { Card, CardContent } from '@/components/ui/card';
-import { Text } from '@/components/ui/text';
-import { useAdminDashboard, type AdminUser } from '@/hooks/useAdminDashboard';
+import { AdminUserList, Section } from '@/components/dashboard/DashboardParts';
+import { useAdminDashboard } from '@/hooks/useAdminDashboard';
 
-const OPEN_QA: Action = {
-  label: 'Open Q&A',
-  icon: MessagesSquare,
-  color: '#ff6900',
-  href: '/questions' as Href,
-};
-
-const USERS_SHOWN = 5;
-
-function UserList({ users }: { users: AdminUser[] }) {
-  return (
-    <Card className="py-0">
-      <CardContent className="px-4">
-        {users.length === 0 ? (
-          <Text variant="muted" className="py-8 text-center">
-            No users yet
-          </Text>
-        ) : (
-          users.map((u, index) => (
-            <View key={u._id} className={index > 0 ? 'border-t border-border py-3' : 'py-3'}>
-              <Text className="font-medium">{u.username ?? u.email ?? u._id}</Text>
-              {!!u.email && (
-                <Text variant="muted" className="text-xs">
-                  {u.email}
-                </Text>
-              )}
-            </View>
-          ))
-        )}
-      </CardContent>
-    </Card>
-  );
-}
+const USERS_SHOWN = 8;
 
 export function AdminDashboard({ name, avatarUrl }: { name: string; avatarUrl?: string }) {
   const { data, loading, refreshing, error, refresh, retry } = useAdminDashboard();
@@ -66,7 +30,6 @@ export function AdminDashboard({ name, avatarUrl }: { name: string; avatarUrl?: 
           value: questions.filter((q) => !!q.acceptedAnswerId).length,
         },
       ]}
-      action={OPEN_QA}
       footnote="Counts cover the latest page of users and questions."
       hasData={!!data}
       loading={loading}
@@ -76,7 +39,7 @@ export function AdminDashboard({ name, avatarUrl }: { name: string; avatarUrl?: 
       onRetry={retry}
     >
       <Section title="Users">
-        <UserList users={users.slice(0, USERS_SHOWN)} />
+        <AdminUserList users={users.slice(0, USERS_SHOWN)} />
       </Section>
     </DashboardLayout>
   );
