@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTheme, type Theme } from '@/lib/qa-theme';
 import {
   ActivityIndicator,
@@ -14,17 +14,19 @@ import {
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Trash2 } from 'lucide-react-native';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Post } from '@/components/qa/Post';
+import { getViewerId, qa, type Answer, type Question } from '@/lib/qa';
 import {
-  getViewerId,
-  publish,
-  publishRemoval,
-  qa,
-  subscribeRemoval,
-  type Answer,
-  type Question,
-} from '@/lib/qa';
-
+  addAnswer,
+  flatten,
+  patchAnswer,
+  patchLists,
+  patchQuestion,
+  qaKeys,
+  removeQuestionFromCache,
+} from '@/lib/qaCache';
+import { ApiError } from '@/lib/session';
 import AskScreen from '@/components/qa/ask';
 
 const isObjectId = (value: string) => /^[a-f\d]{24}$/i.test(value);
@@ -43,51 +45,44 @@ function QuestionDetail({ id }: { id?: string }) {
   const s = useMemo(() => styles(c), [c]);
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const [question, setQuestion] = useState<Question | null>(null);
-  const [answers, setAnswers] = useState<Answer[]>([]);
   const [viewerId, setViewerId] = useState<string | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  const paging = useRef(false);
+  const client = useQueryClient();
+  const valid = !!id && isObjectId(id);
 
-  const load = async () => {
-    if (!id || !isObjectId(id)) {
-      setError('Question not found');
-      return;
-    }
-    setError('');
-    try {
-      const [q, page, me] = await Promise.all([qa.get(id), qa.answers(id), getViewerId()]);
-      setQuestion(q);
-      setAnswers(page.items);
-      setCursor(page.nextCursor);
-      setViewerId(me);
-    } catch (e) {
-      setError((e as Error).message);
-    }
+  const detail = useQuery({
+    queryKey: qaKeys.detail(id ?? ''),
+    queryFn: async () => {
+      const fresh = await qa.get(id!);
+      // The feeds should show the counts this screen just fetched.
+      await patchLists(client, fresh);
+      return fresh;
+    },
+    enabled: valid,
+  });
+  const thread = useInfiniteQuery({
+    queryKey: qaKeys.answers(id ?? ''),
+    queryFn: ({ pageParam }) => qa.answers(id!, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    enabled: valid,
+  });
+  // A deleted question may still be cached; don't keep showing it.
+  const gone = detail.error instanceof ApiError && detail.error.status === 404;
+  const question = gone ? undefined : detail.data;
+  const answers = useMemo(() => flatten(thread.data), [thread.data]);
+  const error = valid ? detail.error?.message : 'Question not found';
+
+  useEffect(() => {
+    void getViewerId().then(setViewerId);
+  }, []);
+
+  const more = () => {
+    if (thread.hasNextPage && !thread.isFetching) void thread.fetchNextPage();
   };
-  useEffect(() => {
-    void load();
-  }, [id]);
-  useEffect(() => {
-    if (question) publish(question);
-  }, [question]);
-  useEffect(() => subscribeRemoval((removedId) => {
-    if (removedId === id) router.back();
-  }), [id, router]);
-
-  const more = async () => {
-    if (!id || !cursor || paging.current) return;
-    paging.current = true;
-    try {
-      const page = await qa.answers(id, cursor);
-      setAnswers((old) => [...old, ...page.items.filter((n) => !old.some((o) => o.id === n.id))]);
-      setCursor(page.nextCursor);
-    } catch (e) {
-      Alert.alert('Could not load more', (e as Error).message);
-    } finally {
-      paging.current = false;
-    }
+  const load = () => {
+    if (!valid) return;
+    void detail.refetch();
+    void thread.refetch();
   };
 
   const reply = useCallback(
@@ -95,15 +90,18 @@ function QuestionDetail({ id }: { id?: string }) {
       if (!id) return false;
       try {
         const answer = await qa.answer(id, text);
-        setAnswers((old) => [answer, ...old]);
-        setQuestion((q) => q && { ...q, answersCount: q.answersCount + 1 });
+        await addAnswer(client, id, answer);
+        const current = client.getQueryData<Question>(qaKeys.detail(id));
+        if (current) {
+          await patchQuestion(client, id, { answersCount: current.answersCount + 1 });
+        }
         return true;
       } catch (e) {
         Alert.alert('Answer not posted', (e as Error).message);
         return false;
       }
     },
-    [id],
+    [client, id],
   );
 
   const accept = useCallback(
@@ -112,22 +110,23 @@ function QuestionDetail({ id }: { id?: string }) {
       const next = isAccepted ? null : answerId;
       try {
         await qa.accept(id, next);
-        setQuestion((q) => q && { ...q, acceptedAnswerId: next });
+        await patchQuestion(client, id, { acceptedAnswerId: next });
       } catch (e) {
         Alert.alert('Could not update', (e as Error).message);
       }
     },
-    [id],
+    [client, id],
   );
 
   const changeQuestion = useCallback(
-    (_: string, p: Partial<Question>) => setQuestion((q) => q && { ...q, ...p }),
-    [],
+    (questionId: string, p: Partial<Question>) => void patchQuestion(client, questionId, p),
+    [client],
   );
   const changeAnswer = useCallback(
-    (answerId: string, p: Partial<Answer>) =>
-      setAnswers((old) => old.map((a) => (a.id === answerId ? { ...a, ...p } : a))),
-    [],
+    (answerId: string, p: Partial<Answer>) => {
+      if (id) void patchAnswer(client, id, answerId, p);
+    },
+    [client, id],
   );
 
   const removeQuestion = useCallback(() => {
@@ -140,7 +139,7 @@ function QuestionDetail({ id }: { id?: string }) {
         onPress: async () => {
           try {
             await qa.remove(id);
-            publishRemoval(id);
+            await removeQuestionFromCache(client, id);
             router.back();
           } catch (e) {
             Alert.alert('Could not delete question', (e as Error).message);
@@ -148,7 +147,7 @@ function QuestionDetail({ id }: { id?: string }) {
         },
       },
     ]);
-  }, [id, router]);
+  }, [client, id, router]);
 
   const accepted = question?.acceptedAnswerId;
   const ordered = useMemo(
@@ -201,7 +200,17 @@ function QuestionDetail({ id }: { id?: string }) {
             ListHeaderComponent={
               <Post item={question} kind="questions" full onChange={changeQuestion} />
             }
-            ListEmptyComponent={<Text style={s.note}>No answers yet. Be the first to reply.</Text>}
+            ListEmptyComponent={
+              thread.isPending ? (
+                <ActivityIndicator style={s.note} color={c.primary} />
+              ) : thread.error ? (
+                <Text style={s.note} onPress={load}>
+                  {thread.error.message}. Tap to retry.
+                </Text>
+              ) : (
+                <Text style={s.note}>No answers yet. Be the first to reply.</Text>
+              )
+            }
             renderItem={({ item }) => (
               <Post
                 item={item}

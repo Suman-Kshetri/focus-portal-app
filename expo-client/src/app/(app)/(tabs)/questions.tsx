@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useTheme, type Theme } from '@/lib/qa-theme';
 import {
   ActivityIndicator,
@@ -11,10 +11,12 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Plus } from 'lucide-react-native';
 import { Post } from '@/components/qa/Post';
-import { getViewerId, publishRemoval, qa, subscribe, subscribeRemoval, type Question } from '@/lib/qa';
+import { getViewerId, qa, type Question } from '@/lib/qa';
+import { flatten, patchQuestion, qaKeys, removeQuestionFromCache } from '@/lib/qaCache';
 
 const TABS = [
   { label: 'Newest', sort: 'newest' },
@@ -28,90 +30,61 @@ export default function QuestionsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState(0);
-  const [items, setItems] = useState<Question[]>([]);
   const [viewerId, setViewerId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const cursor = useRef<string | null>(null);
-  const request = useRef(0);
-  const busy = useRef(false);
+  const client = useQueryClient();
 
-  const load = useCallback(
-    async (reset: boolean) => {
-      if (!reset && (busy.current || !cursor.current)) return;
-      const id = ++request.current; // ignore replies from an older tab
-      busy.current = true;
-      setLoading(true);
-      setError('');
-      try {
-        const { sort, unanswered } = TABS[tab];
-        const page = await qa.list({ sort, unanswered, cursor: reset ? null : cursor.current });
-        if (id !== request.current) return;
-        cursor.current = page.nextCursor;
-        setItems((old) =>
-          reset
-            ? page.items
-            : [...old, ...page.items.filter((n) => !old.some((o) => o.id === n.id))],
-        );
-      } catch (e) {
-        if (id === request.current) setError((e as Error).message);
-      } finally {
-        if (id === request.current) {
-          busy.current = false;
-          setLoading(false);
-        }
-      }
-    },
-    [tab],
-  );
-
-  useEffect(() => {
-    setItems([]);
-    cursor.current = null;
-    load(true);
-  }, [load]);
+  const { sort, unanswered } = TABS[tab];
+  const queryKey = qaKeys.list({ sort, unanswered });
+  const feed = useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam }) => qa.list({ sort, unanswered, cursor: pageParam }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  const items = useMemo(() => flatten(feed.data), [feed.data]);
 
   useEffect(() => {
     void getViewerId().then(setViewerId);
   }, []);
 
-  useEffect(
-    () =>
-      subscribe((q, isNew) =>
-        setItems((old) => (isNew ? [q, ...old] : old.map((o) => (o.id === q.id ? q : o)))),
-      ),
-    [],
-  );
-
-  useEffect(
-    () => subscribeRemoval((removedId) => setItems((old) => old.filter((q) => q.id !== removedId))),
-    [],
-  );
+  // Pull to refresh starts again from page one, instead of refetching every loaded page.
+  const refresh = () => {
+    client.setQueryData<typeof feed.data>(
+      queryKey,
+      (old) => old && { pages: old.pages.slice(0, 1), pageParams: old.pageParams.slice(0, 1) },
+    );
+    void feed.refetch();
+  };
+  const loadMore = () => {
+    if (feed.hasNextPage && !feed.isFetching) void feed.fetchNextPage();
+  };
+  const retry = () => void (feed.isFetchNextPageError ? feed.fetchNextPage() : feed.refetch());
 
   const open = useCallback((id: string) => router.push(`/question/${id}`), [router]);
   const change = useCallback(
-    (id: string, p: Partial<Question>) =>
-      setItems((old) => old.map((q) => (q.id === id ? { ...q, ...p } : q))),
-    [],
+    (id: string, p: Partial<Question>) => void patchQuestion(client, id, p),
+    [client],
   );
-  const remove = useCallback((id: string) => {
-    Alert.alert('Delete question?', 'This will also remove its answers and images.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await qa.remove(id);
-            setItems((old) => old.filter((q) => q.id !== id));
-            publishRemoval(id);
-          } catch (e) {
-            Alert.alert('Could not delete question', (e as Error).message);
-          }
+  const remove = useCallback(
+    (id: string) => {
+      Alert.alert('Delete question?', 'This will also remove its answers and images.', [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await qa.remove(id);
+              await removeQuestionFromCache(client, id);
+            } catch (e) {
+              Alert.alert('Could not delete question', (e as Error).message);
+            }
+          },
         },
-      },
-    ]);
-  }, []);
+      ]);
+    },
+    [client],
+  );
   const renderItem = useCallback(
     ({ item }: { item: Question }) => (
       <Post
@@ -140,21 +113,21 @@ export default function QuestionsScreen() {
         keyExtractor={(q) => q.id}
         renderItem={renderItem}
         refreshControl={
-          <RefreshControl refreshing={false} onRefresh={() => load(true)} tintColor={c.primary} />
+          <RefreshControl refreshing={false} onRefresh={refresh} tintColor={c.primary} />
         }
-        onEndReached={() => load(false)}
+        onEndReached={loadMore}
         onEndReachedThreshold={0.4}
         ListEmptyComponent={
-          loading || error ? undefined : (
+          feed.isFetching || feed.error ? undefined : (
             <Text style={s.note}>No questions yet. Tap + to ask one.</Text>
           )
         }
         ListFooterComponent={
-          loading ? (
+          feed.isFetching ? (
             <ActivityIndicator style={s.note} color={c.primary} />
-          ) : error ? (
-            <Text style={s.note} onPress={() => load(items.length === 0)}>
-              {error}. Tap to retry.
+          ) : feed.error ? (
+            <Text style={s.note} onPress={retry}>
+              {feed.error.message}. Tap to retry.
             </Text>
           ) : undefined
         }

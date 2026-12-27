@@ -96,7 +96,8 @@ async function api<T>(path: string, method = 'GET', body?: object | FormData): P
       const message =
         res.status === 413
           ? 'Images are too large (max 1 MB per image, 4 images total).'
-          : json?.message ?? (text ? `HTTP ${res.status}: ${text.slice(0, 120)}` : `HTTP ${res.status}`);
+          : (json?.message ??
+            (text ? `HTTP ${res.status}: ${text.slice(0, 120)}` : `HTTP ${res.status}`));
       const issues = Array.isArray(json?.errors) ? json.errors : [];
       const detail = issues
         .map((i: { path?: unknown; message?: unknown }) => {
@@ -154,7 +155,8 @@ export const qa = {
   remove: (id: string) => api<null>(`/api/questions/${id}`, 'DELETE'),
   answers: (id: string, cursor?: string | null) =>
     api<Page<Answer>>(`/api/questions/${id}/answers?${qs({ cursor })}`),
-  answer: (id: string, body: string) => api<Answer>(`/api/questions/${id}/answers`, 'POST', { body }),
+  answer: (id: string, body: string) =>
+    api<Answer>(`/api/questions/${id}/answers`, 'POST', { body }),
   accept: (id: string, answerId: string | null) =>
     api(
       `/api/questions/${id}/accepted-answer`,
@@ -162,25 +164,9 @@ export const qa = {
       answerId ? { answerId } : undefined,
     ),
   vote: (kind: 'questions' | 'answers', id: string, value: Vote) =>
-    api<VoteResult>(`/api/${kind}/${id}/vote`, value ? 'PUT' : 'DELETE', value ? { value } : undefined),
-};
-
-// Keeps the feed in step with changes made on other screens.
-type Listener = (q: Question, isNew?: boolean) => void;
-type RemoveListener = (id: string) => void;
-const listeners = new Set<Listener>();
-const removeListeners = new Set<RemoveListener>();
-export const publish = (q: Question, isNew?: boolean) => listeners.forEach((l) => l(q, isNew));
-export const subscribe = (l: Listener) => {
-  listeners.add(l);
-  return () => {
-    listeners.delete(l);
-  };
-};
-export const publishRemoval = (id: string) => removeListeners.forEach((l) => l(id));
-export const subscribeRemoval = (l: RemoveListener) => {
-  removeListeners.add(l);
-  return () => {
-    removeListeners.delete(l);
-  };
+    api<VoteResult>(
+      `/api/${kind}/${id}/vote`,
+      value ? 'PUT' : 'DELETE',
+      value ? { value } : undefined,
+    ),
 };
