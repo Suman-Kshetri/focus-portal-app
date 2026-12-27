@@ -7,7 +7,8 @@
     "icon": "./assets/images/icon.png",
     "scheme": "focusportal",
     "userInterfaceStyle": "automatic",
-
+    "runtimeVersion": { "policy": "fingerprint" },
+    "updates": { "url": "https://u.expo.dev/64556dc3-41c3-4b88-8d50-0e0021223e15" },
     "android": {
       "package": "com.dreamer.focusportal",
       "adaptiveIcon": {
@@ -28,10 +29,14 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/focus-portal-icon.png",
+          "image": "./assets/images/splash-blank.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#121111"
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "image": "./assets/images/splash-blank.png",
+            "backgroundColor": "#0c0a09"
+          }
         }
       ],
       "expo-font",
