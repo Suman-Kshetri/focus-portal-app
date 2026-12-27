@@ -1,6 +1,6 @@
 import { ApiError, useApi } from '@/api/client';
 import { ENDPOINTS } from '@/api/endpoints';
-import { useAsyncData } from '@/hooks/useAsyncData';
+import { useDashboardQuery } from '@/hooks/useDashboardQuery';
 import { getViewerId, qa } from '@/lib/qa';
 import { toList } from '@/lib/toList';
 
@@ -37,7 +37,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // The deployed API may not have the newer dashboard endpoints/query params yet.
 // Remember which ones are unsupported so refreshes go straight to the fallback.
 const support = { stats: true, fileCount: true, followingFeed: true };
-const isUnsupported = (e: unknown) => e instanceof ApiError && (e.status === 400 || e.status === 404);
+const isUnsupported = (e: unknown) =>
+  e instanceof ApiError && (e.status === 400 || e.status === 404);
 
 const isRecent = (iso?: string) => !!iso && Date.now() - new Date(iso).getTime() <= DAY_MS;
 const isFailed = (r: PromiseSettledResult<unknown>): r is PromiseRejectedResult =>
@@ -58,7 +59,9 @@ function toCount(res: CountResult): number {
 }
 
 /** Works on servers without GET /api/questions/my-stats. */
-async function loadMyStatsFallback(viewerId: string | null): Promise<{ asked: number; solved: number }> {
+async function loadMyStatsFallback(
+  viewerId: string | null,
+): Promise<{ asked: number; solved: number }> {
   if (!viewerId) return { asked: 0, solved: 0 };
   let cursor: string | null = null;
   let asked = 0;
@@ -98,7 +101,10 @@ async function loadFollowedTodayFallback(followedIds: Set<string>): Promise<Ques
     [...followedIds].slice(0, 20).map((id) => qa.list({ author: id, limit: 50, sort: 'newest' })),
   );
   const recent = pages
-    .filter((p): p is PromiseFulfilledResult<Awaited<ReturnType<typeof qa.list>>> => p.status === 'fulfilled')
+    .filter(
+      (p): p is PromiseFulfilledResult<Awaited<ReturnType<typeof qa.list>>> =>
+        p.status === 'fulfilled',
+    )
     .flatMap((p) => p.value.items)
     .filter((q) => isRecent(q.createdAt))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -108,7 +114,7 @@ async function loadFollowedTodayFallback(followedIds: Set<string>): Promise<Ques
 export function useDashboard() {
   const api = useApi();
 
-  return useAsyncData<DashboardData>(async () => {
+  return useDashboardQuery<DashboardData>(['dashboard', 'user'], async () => {
     const [meRes, viewerId, unreadRes, statsRes, filesRes, feedRes] = await Promise.allSettled([
       api<{ username: string }>(ENDPOINTS.users.me),
       getViewerId(),
@@ -122,7 +128,8 @@ export function useDashboard() {
         : Promise.resolve(null),
     ]);
 
-    const unreadCount = unreadRes.status === 'fulfilled' ? toCount(unreadRes.value as CountResult) : 0;
+    const unreadCount =
+      unreadRes.status === 'fulfilled' ? toCount(unreadRes.value as CountResult) : 0;
 
     let myAsked = 0;
     let mySolved = 0;
@@ -132,7 +139,9 @@ export function useDashboard() {
       mySolved = stats.solved ?? 0;
     } else {
       if (isFailed(statsRes) && isUnsupported(statsRes.reason)) support.stats = false;
-      const fallback = await loadMyStatsFallback(viewerId.status === 'fulfilled' ? viewerId.value : null);
+      const fallback = await loadMyStatsFallback(
+        viewerId.status === 'fulfilled' ? viewerId.value : null,
+      );
       myAsked = fallback.asked;
       mySolved = fallback.solved;
     }

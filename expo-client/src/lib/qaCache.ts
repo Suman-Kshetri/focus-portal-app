@@ -24,6 +24,10 @@ export function flatten<T extends { id: string }>(data?: Pages<T>): T[] {
 const hold = (client: QueryClient, queryKey: QueryKey) =>
   client.cancelQueries({ queryKey, predicate: (q) => q.state.data !== undefined });
 
+/** Dashboard numbers come from Q&A data, so mark them out of date after a change. */
+const staleDashboards = (client: QueryClient) =>
+  void client.invalidateQueries({ queryKey: ['dashboard'] });
+
 // Every edit below changes only data already cached, so a late reply
 // can't put anything back after sign-out has cleared the cache.
 function editLists(client: QueryClient, edit: (items: Question[]) => Question[]) {
@@ -43,6 +47,7 @@ export async function patchQuestion(client: QueryClient, id: string, patch: Part
   await Promise.all([hold(client, qaKeys.lists), hold(client, qaKeys.detail(id))]);
   editLists(client, (items) => items.map((q) => (q.id === id ? { ...q, ...patch } : q)));
   client.setQueryData<Question>(qaKeys.detail(id), (old) => old && { ...old, ...patch });
+  if ('acceptedAnswerId' in patch || 'answersCount' in patch) staleDashboards(client);
 }
 
 export async function patchAnswer(
@@ -97,6 +102,7 @@ export async function addQuestion(client: QueryClient, question: Question) {
       );
     });
   void client.invalidateQueries({ queryKey: qaKeys.lists });
+  staleDashboards(client);
 }
 
 export async function removeQuestionFromCache(client: QueryClient, id: string) {
@@ -105,4 +111,5 @@ export async function removeQuestionFromCache(client: QueryClient, id: string) {
   client.removeQueries({ queryKey: qaKeys.detail(id), type: 'inactive' });
   client.removeQueries({ queryKey: qaKeys.answers(id), type: 'inactive' });
   void client.invalidateQueries({ queryKey: qaKeys.myAnswers });
+  staleDashboards(client);
 }
