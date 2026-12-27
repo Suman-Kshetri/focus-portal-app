@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react-native';
 import { useApi } from '@/api/client';
 import { ENDPOINTS } from '@/api/endpoints';
@@ -31,46 +40,29 @@ export function ConnectionsScreen({
   const c = useTheme();
   const s = useMemo(() => styles(c), [c]);
 
-  const [items, setItems] = useState<UserRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const cursor = useRef<string | null>(null);
-  const paging = useRef(false);
-  const req = useRef(0);
-
-  const load = useCallback(
-    async (reset: boolean) => {
-      if (!reset && (paging.current || !cursor.current)) return;
-      const id = ++req.current;
-      paging.current = true;
-      setLoading(true);
-      setError('');
-      try {
-        const path =
-          type === 'followers' ? ENDPOINTS.users.followers(username) : ENDPOINTS.users.following(username);
-        const qs = new URLSearchParams({ limit: '20' });
-        const cur = reset ? null : cursor.current;
-        if (cur) qs.set('cursor', cur);
-        const page = await api<Page>(`${path}?${qs.toString()}`);
-        if (id !== req.current) return;
-        cursor.current = page.nextCursor;
-        setItems((old) => (reset ? page.items : [...old, ...page.items.filter((n) => !old.some((o) => o.id === n.id))]));
-      } catch (e) {
-        if (id === req.current) setError((e as Error).message);
-      } finally {
-        if (id === req.current) {
-          paging.current = false;
-          setLoading(false);
-        }
-      }
+  const list = useInfiniteQuery({
+    queryKey: ['users', username, type],
+    queryFn: ({ pageParam }) => {
+      const path =
+        type === 'followers'
+          ? ENDPOINTS.users.followers(username)
+          : ENDPOINTS.users.following(username);
+      const cursor = pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : '';
+      return api<Page>(`${path}?limit=20${cursor}`);
     },
-    [api, type, username],
-  );
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  // A cursor can repeat a row, so keep one copy of each.
+  const items = useMemo(() => {
+    const all = list.data?.pages.flatMap((p) => p.items) ?? [];
+    return [...new Map(all.map((u) => [u.id, u])).values()];
+  }, [list.data]);
 
-  useEffect(() => {
-    cursor.current = null;
-    void load(true);
-  }, [load]);
+  const loadMore = () => {
+    if (list.hasNextPage && !list.isFetching) void list.fetchNextPage();
+  };
+  const retry = () => void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch());
 
   const title = type === 'followers' ? 'Followers' : 'Following';
 
@@ -91,12 +83,22 @@ export function ConnectionsScreen({
       <FlatList
         data={items}
         keyExtractor={(u) => u.id}
-        onEndReached={() => void load(false)}
+        onEndReached={loadMore}
         onEndReachedThreshold={0.4}
         ListEmptyComponent={
-          loading ? undefined : <Text style={s.note}>{error ? `${error}. Tap to retry.` : `No ${title.toLowerCase()} yet.`}</Text>
+          list.isFetching || list.error ? undefined : (
+            <Text style={s.note}>{`No ${title.toLowerCase()} yet.`}</Text>
+          )
         }
-        ListFooterComponent={loading ? <ActivityIndicator style={s.note} color={c.primary} /> : undefined}
+        ListFooterComponent={
+          list.isFetching ? (
+            <ActivityIndicator style={s.note} color={c.primary} />
+          ) : list.error ? (
+            <Text style={s.note} onPress={retry}>
+              {list.error.message}. Tap to retry.
+            </Text>
+          ) : undefined
+        }
         renderItem={({ item }) => {
           const name = [item.firstName, item.lastName].filter(Boolean).join(' ') || item.username;
           return (
@@ -112,9 +114,17 @@ export function ConnectionsScreen({
                 </View>
               )}
               <View style={s.main}>
-                <Text style={s.name} numberOfLines={1}>{name}</Text>
-                <Text style={s.handle} numberOfLines={1}>@{item.username}</Text>
-                {!!item.bio && <Text style={s.bio} numberOfLines={1}>{item.bio}</Text>}
+                <Text style={s.name} numberOfLines={1}>
+                  {name}
+                </Text>
+                <Text style={s.handle} numberOfLines={1}>
+                  @{item.username}
+                </Text>
+                {!!item.bio && (
+                  <Text style={s.bio} numberOfLines={1}>
+                    {item.bio}
+                  </Text>
+                )}
               </View>
             </Pressable>
           );
