@@ -10,8 +10,10 @@ import { Outfit_400Regular, Outfit_700Bold } from '@expo-google-fonts/outfit';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PortalHost } from '@rn-primitives/portal';
 import { useColorScheme } from 'nativewind';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Text } from '@/components/ui/text';
 import { NAV_THEME } from '@/lib/theme';
+import { queryClient } from '@/lib/tanstack-query/queryClient';
 import { AuthProvider } from '@/providers/AuthProvider';
 import {
   getAccessToken,
@@ -70,23 +72,25 @@ export default function RootLayout() {
   }
 
   return (
-    <AuthProvider>
-      <SafeAreaProvider>
-        <ThemeProvider value={NAV_THEME[scheme]}>
-          <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-          {/* One background for every screen; screens themselves stay transparent */}
-          <View className="flex-1 bg-background">
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                animation: 'fade',
-                contentStyle: { backgroundColor: 'transparent' },
-              }}
-            />
-          </View>
-          <PortalHost />
-        </ThemeProvider>
-      </SafeAreaProvider>
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <SafeAreaProvider>
+          <ThemeProvider value={NAV_THEME[scheme]}>
+            <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+            {/* One background for every screen; screens themselves stay transparent */}
+            <View className="flex-1 bg-background">
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  animation: 'fade',
+                  contentStyle: { backgroundColor: 'transparent' },
+                }}
+              />
+            </View>
+            <PortalHost />
+          </ThemeProvider>
+        </SafeAreaProvider>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }

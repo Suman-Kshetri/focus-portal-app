@@ -1,13 +1,12 @@
-import { File } from 'expo-file-system';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { ArrowLeft, Camera } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
-  Platform,
   Pressable,
   ScrollView,
   TextInput,
@@ -16,13 +15,13 @@ import {
 import { ApiError, useApi } from '@/api/client';
 import { ENDPOINTS } from '@/api/endpoints';
 import { Text } from '@/components/ui/text';
-import type { Me } from '@/hooks/useMe';
+import { meKey, type Me } from '@/hooks/useMe';
+import { prepareQuestionImage as prepareImage } from '@/lib/qaImage';
 import { useThemeColors } from '@/lib/theme';
 import { RemoveButton } from './RemoveButton';
 
 const ACCENT = '#ff6900';
 const ON_ACCENT = '#0c0a09';
-const MAX_BYTES = 4 * 1024 * 1024; // must match multer's limit on the server
 const USERNAME_RE = /^[a-z0-9._+-]{3,40}$/;
 
 const FIELDS = [
@@ -32,28 +31,75 @@ const FIELDS = [
   { key: 'bio', label: 'Bio', max: 150 },
   { key: 'location', label: 'Location', max: 100 },
 ] as const;
+type Field = (typeof FIELDS)[number];
+type FieldKey = Field['key'];
+type Form = Record<FieldKey, string>;
 
 const IMAGE_KEYS = ['profilePicture', 'bannerImage'] as const;
 type ImageKey = (typeof IMAGE_KEYS)[number];
 // undefined = unchanged, null = remove, asset = replace
 type ImageEdits = Partial<Record<ImageKey, ImagePicker.ImagePickerAsset | null>>;
-type UploadedImage = { assetKey: string; url: string };
+type UploadedImage = { uri: string; url: string };
 
-const imageSize = (asset: ImagePicker.ImagePickerAsset) =>
-  Platform.OS === 'web'
-    ? (asset.file?.size ?? asset.fileSize ?? 0)
-    : new File(asset.uri).size;
+/** Only the text fields that differ from the saved profile, normalised like the server does. */
+function changedFields(form: Form, user: Me) {
+  const changes: Record<string, string> = {};
+  for (const { key } of FIELDS) {
+    const value = key === 'username' ? form[key].trim().toLowerCase() : form[key].trim();
+    if (value !== (user[key] ?? '')) changes[key] = value;
+  }
+  return changes;
+}
 
-const imagePart = (asset: ImagePicker.ImagePickerAsset) =>
-  Platform.OS === 'web' ? asset.file : (new File(asset.uri) as unknown as Blob);
+type ProfileFieldProps = {
+  field: Field;
+  value: string;
+  editable: boolean;
+  placeholderColor: string;
+  onChange: (key: FieldKey, text: string) => void;
+};
 
-const assetKey = (asset: ImagePicker.ImagePickerAsset) =>
-  `${asset.uri}|${imageSize(asset)}|${asset.fileName ?? ''}`;
+// Memoised so that typing in one input does not re-render the others
+const ProfileField = memo(function ProfileField({
+  field: { key, label, max },
+  value,
+  editable,
+  placeholderColor,
+  onChange,
+}: ProfileFieldProps) {
+  const isBio = key === 'bio';
+  return (
+    <View className="gap-1.5">
+      <View className="flex-row justify-between px-1">
+        <Text className="text-sm font-medium text-muted-foreground">{label}</Text>
+        {isBio && (
+          <Text className="text-xs text-muted-foreground">
+            {value.length}/{max}
+          </Text>
+        )}
+      </View>
+      <TextInput
+        value={value}
+        onChangeText={(text) => onChange(key, text)}
+        editable={editable}
+        maxLength={max}
+        multiline={isBio}
+        textAlignVertical={isBio ? 'top' : 'center'}
+        autoCapitalize={key === 'username' ? 'none' : 'sentences'}
+        autoCorrect={key !== 'username'}
+        placeholder={label}
+        placeholderTextColor={placeholderColor}
+        className={`rounded-2xl bg-card p-4 text-foreground ${isBio ? 'min-h-28' : ''}`}
+      />
+    </View>
+  );
+});
 
 export function EditProfileForm({ user }: { user: Me }) {
   const api = useApi();
   const colors = useThemeColors();
-  const [saving, setSaving] = useState(false);
+  const queryClient = useQueryClient();
+  const savingRef = useRef(false);
   const [images, setImages] = useState<ImageEdits>({});
   const [form, setForm] = useState({
     firstName: user.firstName ?? '',
@@ -77,10 +123,17 @@ export function EditProfileForm({ user }: { user: Me }) {
 
   useEffect(
     () => () => {
+      // A save in flight may be about to use these images
+      if (savingRef.current) return;
       for (const url of uncommittedUrlsRef.current) deleteUnusedImage(url);
       uncommittedUrlsRef.current.clear();
     },
     [deleteUnusedImage],
+  );
+
+  const setField = useCallback(
+    (key: FieldKey, text: string) => setForm((f) => ({ ...f, [key]: text })),
+    [],
   );
 
   const preview = (key: ImageKey) => {
@@ -91,8 +144,9 @@ export function EditProfileForm({ user }: { user: Me }) {
   const banner = preview('bannerImage');
   const avatar = preview('profilePicture');
 
+  const changes = changedFields(form, user);
   const dirty =
-    FIELDS.some(({ key }) => form[key].trim() !== (user[key] ?? '')) ||
+    Object.keys(changes).length > 0 ||
     IMAGE_KEYS.some((key) => images[key] || (images[key] === null && !!user[key]));
 
   const pick = async (key: ImageKey, aspect: [number, number]) => {
@@ -103,75 +157,80 @@ export function EditProfileForm({ user }: { user: Me }) {
       quality: 0.6,
     });
     if (result.canceled) return;
-    const asset = result.assets[0];
-    if (imageSize(asset) > MAX_BYTES) {
-      Alert.alert('Image too large', 'Choose an image under 4 MB.');
-      return;
-    }
-    setImages((prev) => ({ ...prev, [key]: asset }));
+    setImages((prev) => ({ ...prev, [key]: result.assets[0] }));
   };
 
   const remove = (key: ImageKey) => setImages((prev) => ({ ...prev, [key]: null }));
 
   const upload = async (key: ImageKey, asset: ImagePicker.ImagePickerAsset) => {
-    const keyId = assetKey(asset);
     const cached = uploadedRef.current[key];
-    if (cached?.assetKey === keyId) return cached.url;
+    if (cached?.uri === asset.uri) return cached.url;
 
-    const part = imagePart(asset);
-    if (!part) throw new Error('Could not read the selected image');
     const body = new FormData();
-    // Expo's fetch needs a Blob-like File, not React Native's { uri, name, type }
-    body.append('image', part as Blob);
+    // Large photos are resized and compressed to under 1 MB before sending
+    body.append('image', (await prepareImage(asset)) as Blob);
     const res = await api<{ url: string }>(ENDPOINTS.users.upload, {
       method: 'POST',
       body,
       timeoutMs: 45_000,
     });
-    uploadedRef.current[key] = { assetKey: keyId, url: res.url };
+    uploadedRef.current[key] = { uri: asset.uri, url: res.url };
     uncommittedUrlsRef.current.add(res.url);
     return res.url;
   };
 
-  const save = async () => {
-    setSaving(true);
-    try {
-      // Send only what changed.
-      const changes: Record<string, string> = {};
-      for (const { key } of FIELDS) {
-        if (form[key].trim() !== (user[key] ?? '')) changes[key] = form[key].trim();
-      }
-      if (changes.firstName !== undefined && changes.firstName.length === 0) {
-        Alert.alert('Could not save', 'First name cannot be empty.');
-        return;
-      }
-      if (changes.username !== undefined && !USERNAME_RE.test(changes.username.toLowerCase())) {
-        Alert.alert('Could not save', 'Username must be 3-40 letters, numbers, . _ + or -');
-        return;
-      }
-      for (const key of IMAGE_KEYS) {
-        const edit = images[key];
-        if (edit) changes[key] = await upload(key, edit);
-        else if (edit === null && user[key]) changes[key] = '';
-      }
+  const updateProfile = useMutation({
+    mutationFn: async (fields: Record<string, string>) => {
+      const payload = { ...fields };
+      // Upload both at once. Wait for both to settle so a finished upload is
+      // always tracked, even when the other one fails.
+      const results = await Promise.allSettled(
+        IMAGE_KEYS.map(async (key) => {
+          const edit = images[key];
+          if (edit) payload[key] = await upload(key, edit);
+          else if (edit === null && user[key]) payload[key] = '';
+        }),
+      );
+      const failed = results.find((r) => r.status === 'rejected');
+      if (failed) throw failed.reason;
       await api(ENDPOINTS.users.updateProfile, {
         method: 'PUT',
-        body: JSON.stringify(changes),
+        body: JSON.stringify(payload),
       });
 
-      const committed = new Set(IMAGE_KEYS.map((key) => changes[key]).filter(Boolean));
+      const committed = new Set(IMAGE_KEYS.map((key) => payload[key]).filter(Boolean));
       for (const url of uncommittedUrlsRef.current) {
         if (!committed.has(url)) deleteUnusedImage(url);
       }
       uncommittedUrlsRef.current.clear();
       uploadedRef.current = {};
-      router.back();
-    } catch (e) {
+    },
+    // Refetch instead of writing the response into the cache: a late response
+    // after sign-out must not put this user's data back.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: meKey }),
+    onError: (e) => {
       if (__DEV__) console.warn('Profile save failed', e);
-      Alert.alert('Could not save', e instanceof ApiError ? e.message : 'Please try again.');
-    } finally {
-      setSaving(false);
+      // Image preparation errors carry a message the user can act on
+      Alert.alert('Could not save', e instanceof Error ? e.message : 'Please try again.');
+    },
+    onSettled: () => {
+      savingRef.current = false;
+    },
+  });
+  const saving = updateProfile.isPending;
+
+  const save = () => {
+    if (changes.firstName !== undefined && changes.firstName.length === 0) {
+      Alert.alert('Could not save', 'First name cannot be empty.');
+      return;
     }
+    if (changes.username !== undefined && !USERNAME_RE.test(changes.username)) {
+      Alert.alert('Could not save', 'Username must be 3-40 letters, numbers, . _ + or -');
+      return;
+    }
+    savingRef.current = true;
+    // Skipped if the screen is already closed, so we never pop an extra screen
+    updateProfile.mutate(changes, { onSuccess: () => router.back() });
   };
 
   return (
@@ -243,30 +302,15 @@ export function EditProfileForm({ user }: { user: Me }) {
         </View>
       </View>
 
-      {FIELDS.map(({ key, label, max }) => (
-        <View key={key} className="gap-1.5">
-          <View className="flex-row justify-between px-1">
-            <Text className="text-sm font-medium text-muted-foreground">{label}</Text>
-            {key === 'bio' && (
-              <Text className="text-xs text-muted-foreground">
-                {form.bio.length}/{max}
-              </Text>
-            )}
-          </View>
-          <TextInput
-            value={form[key]}
-            onChangeText={(text) => setForm((f) => ({ ...f, [key]: text }))}
-            editable={!saving}
-            maxLength={max}
-            multiline={key === 'bio'}
-            textAlignVertical={key === 'bio' ? 'top' : 'center'}
-            autoCapitalize={key === 'username' ? 'none' : 'sentences'}
-            autoCorrect={key !== 'username'}
-            placeholder={label}
-            placeholderTextColor={colors.mutedForeground}
-            className={`rounded-2xl bg-card p-4 text-foreground ${key === 'bio' ? 'min-h-28' : ''}`}
-          />
-        </View>
+      {FIELDS.map((field) => (
+        <ProfileField
+          key={field.key}
+          field={field}
+          value={form[field.key]}
+          editable={!saving}
+          placeholderColor={colors.mutedForeground}
+          onChange={setField}
+        />
       ))}
 
       <Pressable
