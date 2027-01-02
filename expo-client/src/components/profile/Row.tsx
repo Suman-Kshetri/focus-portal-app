@@ -8,11 +8,13 @@ type Props = {
   icon: LucideIcon;
   label: string;
   value?: string;
+  /** Muted second line under the label. */
+  subtitle?: string;
   onPress?: () => void;
   right?: ReactNode;
 };
 
-export function Row({ icon: Icon, label, value, onPress, right }: Props) {
+export function Row({ icon: Icon, label, value, subtitle, onPress, right }: Props) {
   const colors = useThemeColors();
   return (
     <Pressable
@@ -26,6 +28,7 @@ export function Row({ icon: Icon, label, value, onPress, right }: Props) {
       <View className="flex-1">
         <Text className={value ? 'text-xs text-muted-foreground' : ''}>{label}</Text>
         {!!value && <Text numberOfLines={1}>{value}</Text>}
+        {!!subtitle && <Text variant="muted">{subtitle}</Text>}
       </View>
       {right}
     </Pressable>

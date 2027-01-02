@@ -1,8 +1,8 @@
-import * as Updates from 'expo-updates';
+import { type Href, useRouter } from 'expo-router';
 import { Contrast, Download, LogOut } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
-import { useState } from 'react';
-import { Alert, Linking, Platform, Switch, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Platform, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Row } from '@/components/profile/Row';
 import {
@@ -16,62 +16,34 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Text } from '@/components/ui/text';
-import {
-  type ApkFile,
-  fetchJsUpdate,
-  findNewApk,
-  installApk,
-  installedVersion,
-} from '@/lib/appUpdate';
+import { useAppUpdates } from '@/hooks/useAppUpdates';
+import { installedVersion } from '@/lib/appUpdate';
 import { useAuth } from '@/providers/AuthProvider';
-
-const showError = (title: string, error: unknown, fallback = 'Please try again.') =>
-  Alert.alert(title, error instanceof Error ? error.message : fallback);
 
 export default function SettingsScreen() {
   const { signOut } = useAuth();
-  const { colorScheme, toggleColorScheme } = useColorScheme();
+  const router = useRouter();
+  const updates = useAppUpdates();
+  const pending = updates.data?.length ?? 0;
+  const updateStatus = pending
+    ? `${pending} update${pending > 1 ? 's' : ''} pending`
+    : updates.isFetching
+      ? 'Checking…'
+      : updates.isError
+        ? 'Could not check'
+        : 'Up to date';
+  const { colorScheme, setColorScheme } = useColorScheme();
+  const [dark, setDark] = useState(colorScheme === 'dark');
   const [confirmOpen, setConfirmOpen] = useState(false);
-  // Label shown while checking or downloading; null when idle
-  const [status, setStatus] = useState<string | null>(null);
 
-  const install = async (version: string, file: ApkFile) => {
-    setStatus('Downloading 0%');
-    try {
-      await installApk(version, file, (percent) => setStatus(`Downloading ${percent}%`));
-    } catch (e) {
-      showError('Could not install', e);
-    } finally {
-      setStatus(null);
-    }
-  };
+  useEffect(() => {
+    setDark(colorScheme === 'dark');
+  }, [colorScheme]);
 
-  const checkForUpdate = async () => {
-    if (status) return;
-    setStatus('Checking…');
-    try {
-      // A new APK comes first: it includes any JavaScript changes too.
-      const apk = await findNewApk();
-      if (apk) {
-        const { version, page, file } = apk;
-        Alert.alert('New version available', `${version} is ready to download.`, [
-          { text: 'Later', style: 'cancel' },
-          { text: 'Open website', onPress: () => void Linking.openURL(page) },
-          ...(file ? [{ text: 'Install', onPress: () => void install(version, file) }] : []),
-        ]);
-      } else if (await fetchJsUpdate()) {
-        Alert.alert('Update downloaded', 'Restart the app to apply it.', [
-          { text: 'Later', style: 'cancel' },
-          { text: 'Restart', onPress: () => void Updates.reloadAsync() },
-        ]);
-      } else {
-        Alert.alert('Up to date', 'You have the latest version.');
-      }
-    } catch (e) {
-      showError('Could not check', e);
-    } finally {
-      setStatus(null);
-    }
+  const toggleDark = () => {
+    const next = !dark;
+    setDark(next);
+    setColorScheme(next ? 'dark' : 'light');
   };
 
   return (
@@ -82,11 +54,11 @@ export default function SettingsScreen() {
         <Row
           icon={Contrast}
           label="Dark mode"
-          onPress={toggleColorScheme}
+          onPress={toggleDark}
           right={
             <View pointerEvents="none">
               <Switch
-                value={colorScheme === 'dark'}
+                value={dark}
                 trackColor={{ false: '#a8a29e', true: '#ff6900' }}
                 thumbColor="#ffffff"
               />
@@ -97,8 +69,9 @@ export default function SettingsScreen() {
         {Platform.OS === 'android' && (
           <Row
             icon={Download}
-            label={status ?? 'Check for updates'}
-            onPress={() => void checkForUpdate()}
+            label={pending ? 'Updates available' : 'App updates'}
+            subtitle={updateStatus}
+            onPress={() => router.push('/updates' as Href)}
             right={<Text className="text-muted-foreground">{installedVersion}</Text>}
           />
         )}
@@ -120,11 +93,16 @@ export default function SettingsScreen() {
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive"
-              onPress={() =>
-                void signOut().catch((e) =>
-                  showError('Sign out', e, 'Could not clear saved session tokens.'),
-                )
-              }
+              onPress={() => {
+                void signOut().catch((error) => {
+                  Alert.alert(
+                    'Sign out',
+                    error instanceof Error
+                      ? error.message
+                      : 'Could not clear saved session tokens.',
+                  );
+                });
+              }}
             >
               <Text className="text-white">Sign out</Text>
             </AlertDialogAction>

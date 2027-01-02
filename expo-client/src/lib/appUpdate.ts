@@ -1,6 +1,4 @@
 import * as Application from 'expo-application';
-import { File, Paths } from 'expo-file-system';
-import * as IntentLauncher from 'expo-intent-launcher';
 import * as Updates from 'expo-updates';
 
 const LATEST_RELEASE =
@@ -12,7 +10,9 @@ type Release = {
   assets: { name: string; size: number; browser_download_url: string }[];
 };
 
-export type ApkFile = { url: string; size: number };
+export type PendingUpdate =
+  | { kind: 'apk'; version: string; size?: number; url: string }
+  | { kind: 'patch' };
 
 export const installedVersion = Application.nativeApplicationVersion;
 
@@ -27,57 +27,54 @@ function isNewer(latest: string, current: string) {
   const b = parts(current);
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const diff = (a[i] ?? 0) - (b[i] ?? 0);
-    if (diff) return diff > 0;
+    if (diff !== 0) return diff > 0;
   }
   return false;
 }
 
-/** A newer release on GitHub, or null when the installed one is current. */
-export async function findNewApk() {
+async function findNewApk(): Promise<PendingUpdate | null> {
   if (!installedVersion) return null;
   const res = await fetch(LATEST_RELEASE, { headers: { Accept: 'application/vnd.github+json' } });
-  if (!res.ok) throw new Error('GitHub is not responding. Please try again later.');
+  if (res.status === 404) return null; // no published release yet
+  if (res.status === 403 || res.status === 429) {
+    throw new Error('GitHub rate limit reached. Try again later.');
+  }
+  if (!res.ok) throw new Error(`GitHub returned ${res.status}. Try again later.`);
   const release = (await res.json()) as Release;
   if (!isNewer(release.tag_name, installedVersion)) return null;
   const apk = release.assets.find((a) => a.name.endsWith('.apk'));
   return {
-    version: release.tag_name,
-    page: release.html_url,
-    file: apk ? { url: apk.browser_download_url, size: apk.size } : null,
+    kind: 'apk',
+    version: release.tag_name.replace(/^v/i, ''),
+    size: apk?.size,
+    url: apk?.browser_download_url ?? release.html_url,
   };
 }
 
-/** Downloads the APK into the app's cache, then opens Android's installer. */
-export async function installApk(
-  version: string,
-  { url, size }: ApkFile,
-  onProgress: (percent: number) => void,
-) {
-  const target = new File(Paths.cache, `focus-portal-${version.replace(/[^\w.-]/g, '')}.apk`);
-
-  // Reuse a complete earlier download, for example after cancelling the install.
-  if (!target.exists || target.size !== size) {
-    await File.downloadFileAsync(url, target, {
-      idempotent: true,
-      onProgress: ({ bytesWritten }) =>
-        onProgress(Math.min(100, Math.floor((bytesWritten / size) * 100))),
-    });
-    if (target.size !== size) {
-      target.delete();
-      throw new Error('The download was incomplete. Please try again.');
-    }
-  }
-
-  await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
-    data: target.contentUri,
-    type: 'application/vnd.android.package-archive',
-    flags: 1, // grant the installer read access to the file
-  });
+async function findPatch(): Promise<PendingUpdate | null> {
+  if (!Updates.isEnabled) return null;
+  const check = await Updates.checkForUpdateAsync();
+  return check.isAvailable || check.isRollBackToEmbedded ? { kind: 'patch' } : null;
 }
 
-/** Downloads an over-the-air JavaScript update. True when a restart will apply one. */
-export async function fetchJsUpdate() {
-  if (!Updates.isEnabled) return false;
-  const { isAvailable } = await Updates.checkForUpdateAsync();
-  return isAvailable && (await Updates.fetchUpdateAsync()).isNew;
+/**
+ * At most one item: a new APK already contains the newest JavaScript.
+ * One source failing must not hide an update found by the other.
+ */
+export async function getPendingUpdates(): Promise<PendingUpdate[]> {
+  const [apk, patch] = await Promise.allSettled([findNewApk(), findPatch()]);
+  if (apk.status === 'fulfilled' && apk.value) return [apk.value];
+  if (patch.status === 'fulfilled' && patch.value) return [patch.value];
+  if (apk.status === 'rejected') throw apk.reason;
+  if (patch.status === 'rejected') throw patch.reason;
+  return [];
+}
+
+/** Downloads the over-the-air update and restarts into it. */
+export async function applyPatch() {
+  const result = await Updates.fetchUpdateAsync();
+  if (!result.isNew && !result.isRollBackToEmbedded) {
+    throw new Error('Nothing new was downloaded. Check again.');
+  }
+  await Updates.reloadAsync();
 }
