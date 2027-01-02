@@ -14,7 +14,9 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { ImagePlus, X } from 'lucide-react-native';
 import { Stack, useRouter } from 'expo-router';
-import { publish, qa } from '@/lib/qa';
+import { useQueryClient } from '@tanstack/react-query';
+import { qa } from '@/lib/qa';
+import { addQuestion } from '@/lib/qaCache';
 import { prepareQuestionImage } from '@/lib/qaImage';
 
 const MAX_IMAGES = 4;
@@ -23,6 +25,7 @@ export default function AskScreen() {
   const c = useTheme();
   const s = useMemo(() => styles(c), [c]);
   const router = useRouter();
+  const client = useQueryClient();
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [tags, setTags] = useState('');
@@ -75,7 +78,7 @@ export default function AskScreen() {
         const part = await prepareQuestionImage(asset);
         form.append('images', part as Blob);
       }
-      publish(await qa.ask(form), true);
+      await addQuestion(client, await qa.ask(form));
       router.back();
     } catch (e) {
       Alert.alert('Question not posted', (e as Error).message);

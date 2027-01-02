@@ -1,6 +1,6 @@
 import { ApiError, useApi } from '@/api/client';
 import { ENDPOINTS } from '@/api/endpoints';
-import { useAsyncData } from '@/hooks/useAsyncData';
+import { useDashboardQuery } from '@/hooks/useDashboardQuery';
 import type { QuestionSummary } from '@/hooks/useDashboard';
 import { toList } from '@/lib/toList';
 
@@ -24,7 +24,7 @@ const USER_PAGE_SIZE = 50;
 export function useAdminDashboard() {
   const api = useApi();
 
-  return useAsyncData<AdminDashboardData>(async () => {
+  return useDashboardQuery<AdminDashboardData>(['dashboard', 'admin'], async () => {
     const [usersRes, questionsRes] = await Promise.all([
       api<unknown>(`${ENDPOINTS.admin.users}?limit=${USER_PAGE_SIZE}`),
       api<unknown>(ENDPOINTS.questions.root),

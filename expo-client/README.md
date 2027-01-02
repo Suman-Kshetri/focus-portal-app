@@ -1,56 +1,95 @@
-# Welcome to your Expo app 👋
+# Focus Portal Mobile App 👋
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+The mobile application for **Focus Portal**, built with [Expo](https://expo.dev), [React Native](https://reactnative.dev), and [Expo Router](https://docs.expo.dev/router/introduction/).
 
-## Get started
+## Getting Started
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+### 1. Install dependencies
 
 ```bash
-npm run reset-project
+pnpm install
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+### 2. Start the development server
 
-### Other setup steps
+```bash
+pnpm expo start
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+You can run the app using one of the following:
 
-## Learn more
+- [Development build](https://docs.expo.dev/develop/development-builds/introduction/)
+- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
+- [Expo Go](https://expo.dev/go) — limited support for native modules.
 
-To learn more about developing your project with Expo, look at the following resources:
+Start building by editing files inside the **`src/app`** directory. The project uses file-based routing with Expo Router.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Android Builds
 
-## Join the community
+This project uses [EAS Build](https://docs.expo.dev/build/introduction/) to generate Android APKs for development, testing, and production.
 
-Join our community of developers creating universal apps.
+### Development Build
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Create an internal development APK with the Expo development client:
+
+```bash
+pnpm dlx eas-cli build --platform android --profile development
+```
+
+If EAS CLI is installed globally, you can use the shorter command:
+
+```bash
+eas build -p android --profile development
+```
+
+After installing the development build on your Android device, start the development server:
+
+```bash
+pnpm expo start --localhost --dev-client
+```
+
+For a physical Android device connected over USB, forward the Metro port:
+
+```bash
+adb reverse tcp:8081 tcp:8081
+```
+
+### Preview Build
+
+Generate an internal APK for testing:
+
+```bash
+pnpm dlx eas-cli build --platform android --profile preview
+```
+
+Or, with a globally installed EAS CLI:
+
+```bash
+eas build -p android --profile preview
+```
+
+### Production Build
+
+Generate a production Android build:
+
+```bash
+pnpm dlx eas-cli build --platform android --profile production
+```
+
+Or, with a globally installed EAS CLI:
+
+```bash
+eas build -p android --profile production
+```
+
+### Build Profiles
+
+| Profile       | Purpose                               |
+| ------------- | ------------------------------------- |
+| `development` | Development client with Metro support |
+| `preview`     | Internal APK for testing              |
+| `production`  | Production release build              |
+
+**CLI note:** Both command styles do the same thing. `pnpm dlx eas-cli` runs EAS CLI without requiring a global installation, while `eas` uses the globally installed version.
+
+**Signing note:** Production builds must use the existing EAS Android signing credentials to ensure compatibility with previously released versions of the app.

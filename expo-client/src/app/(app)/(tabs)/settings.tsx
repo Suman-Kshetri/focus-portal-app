@@ -1,7 +1,8 @@
-import { Contrast, LogOut } from 'lucide-react-native';
+import { type Href, useRouter } from 'expo-router';
+import { Contrast, Download, LogOut } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import { useEffect, useState } from 'react';
-import { Alert, Switch, View } from 'react-native';
+import { Alert, Platform, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Row } from '@/components/profile/Row';
 import {
@@ -15,10 +16,22 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Text } from '@/components/ui/text';
+import { useAppUpdates } from '@/hooks/useAppUpdates';
+import { installedVersion } from '@/lib/appUpdate';
 import { useAuth } from '@/providers/AuthProvider';
 
 export default function SettingsScreen() {
   const { signOut } = useAuth();
+  const router = useRouter();
+  const updates = useAppUpdates();
+  const pending = updates.data?.length ?? 0;
+  const updateStatus = pending
+    ? `${pending} update${pending > 1 ? 's' : ''} pending`
+    : updates.isFetching
+      ? 'Checking…'
+      : updates.isError
+        ? 'Could not check'
+        : 'Up to date';
   const { colorScheme, setColorScheme } = useColorScheme();
   const [dark, setDark] = useState(colorScheme === 'dark');
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -53,6 +66,16 @@ export default function SettingsScreen() {
           }
         />
 
+        {Platform.OS === 'android' && (
+          <Row
+            icon={Download}
+            label={pending ? 'Updates available' : 'App updates'}
+            subtitle={updateStatus}
+            onPress={() => router.push('/updates' as Href)}
+            right={<Text className="text-muted-foreground">{installedVersion}</Text>}
+          />
+        )}
+
         <Row icon={LogOut} label="Sign out" onPress={() => setConfirmOpen(true)} />
       </View>
 
@@ -74,7 +97,9 @@ export default function SettingsScreen() {
                 void signOut().catch((error) => {
                   Alert.alert(
                     'Sign out',
-                    error instanceof Error ? error.message : 'Could not clear saved session tokens.',
+                    error instanceof Error
+                      ? error.message
+                      : 'Could not clear saved session tokens.',
                   );
                 });
               }}

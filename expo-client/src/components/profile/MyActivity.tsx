@@ -1,15 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Post } from '@/components/qa/Post';
-import {
-  publishRemoval,
-  qa,
-  subscribe,
-  subscribeRemoval,
-  type MyAnswer,
-  type Question,
-} from '@/lib/qa';
+import { qa, type Question } from '@/lib/qa';
+import { flatten, patchQuestion, qaKeys, removeQuestionFromCache } from '@/lib/qaCache';
 import { useTheme, type Theme } from '@/lib/qa-theme';
 
 type Tab = 'questions' | 'answers';
@@ -31,130 +26,57 @@ export function MyActivity({ userId }: { userId: string }) {
   const router = useRouter();
 
   const [tab, setTab] = useState<Tab>('questions');
-  const [questions, setQuestions] = useState<Question[]>([]);
-  const [qLoading, setQLoading] = useState(false);
-  const [qError, setQError] = useState('');
-  const [hasMoreQuestions, setHasMoreQuestions] = useState(false);
+  const client = useQueryClient();
 
-  const [answers, setAnswers] = useState<MyAnswer[]>([]);
-  const [aLoading, setALoading] = useState(false);
-  const [aError, setAError] = useState('');
-  const [hasMoreAnswers, setHasMoreAnswers] = useState(false);
-
-  const qCursor = useRef<string | null>(null);
-  const aCursor = useRef<string | null>(null);
-  const qBusy = useRef(false);
-  const aBusy = useRef(false);
-
-  const loadQuestions = useCallback(
-    async (reset: boolean) => {
-      if (!reset && (qBusy.current || !qCursor.current)) return;
-      qBusy.current = true;
-      setQLoading(true);
-      setQError('');
-      try {
-        const page = await qa.list({
-          author: userId,
-          sort: 'newest',
-          limit: PAGE_SIZE,
-          cursor: reset ? null : qCursor.current,
-        });
-        qCursor.current = page.nextCursor;
-        setHasMoreQuestions(!!page.nextCursor);
-        setQuestions((old) =>
-          reset
-            ? page.items
-            : [...old, ...page.items.filter((n) => !old.some((o) => o.id === n.id))],
-        );
-      } catch (e) {
-        setQError((e as Error).message);
-      } finally {
-        qBusy.current = false;
-        setQLoading(false);
-      }
-    },
-    [userId],
-  );
-
-  const loadAnswers = useCallback(
-    async (reset: boolean) => {
-      if (!reset && (aBusy.current || !aCursor.current)) return;
-      aBusy.current = true;
-      setALoading(true);
-      setAError('');
-      try {
-        const page = await qa.myAnswers(reset ? null : aCursor.current);
-        aCursor.current = page.nextCursor;
-        setHasMoreAnswers(!!page.nextCursor);
-        setAnswers((old) =>
-          reset
-            ? page.items
-            : [...old, ...page.items.filter((n) => !old.some((o) => o.id === n.id))],
-        );
-      } catch (e) {
-        setAError((e as Error).message);
-      } finally {
-        aBusy.current = false;
-        setALoading(false);
-      }
-    },
-    [],
-  );
-
-  useEffect(() => {
-    qCursor.current = null;
-    aCursor.current = null;
-    void loadQuestions(true);
-    void loadAnswers(true);
-  }, [loadQuestions, loadAnswers]);
-
-  useEffect(
-    () =>
-      subscribe((q, isNew) =>
-        setQuestions((old) => {
-          if (isNew) {
-            return q.author?.id === userId && !old.some((o) => o.id === q.id) ? [q, ...old] : old;
-          }
-          return old.map((o) => (o.id === q.id ? q : o));
-        }),
-      ),
-    [userId],
-  );
-  useEffect(
-    () => subscribeRemoval((id) => setQuestions((old) => old.filter((q) => q.id !== id))),
-    [],
-  );
+  const asked = useInfiniteQuery({
+    queryKey: qaKeys.list({ author: userId, sort: 'newest', limit: PAGE_SIZE }),
+    queryFn: ({ pageParam }) =>
+      qa.list({ author: userId, sort: 'newest', limit: PAGE_SIZE, cursor: pageParam }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  const replied = useInfiniteQuery({
+    queryKey: qaKeys.myAnswers,
+    queryFn: ({ pageParam }) => qa.myAnswers(pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  const questions = useMemo(() => flatten(asked.data), [asked.data]);
+  const answers = useMemo(() => flatten(replied.data), [replied.data]);
 
   const open = useCallback((id: string) => router.push(`/question/${id}`), [router]);
   const change = useCallback(
-    (id: string, p: Partial<Question>) =>
-      setQuestions((old) => old.map((q) => (q.id === id ? { ...q, ...p } : q))),
-    [],
+    (id: string, p: Partial<Question>) => void patchQuestion(client, id, p),
+    [client],
   );
-  const remove = useCallback((id: string) => {
-    Alert.alert('Delete question?', 'This will also remove its answers and images.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await qa.remove(id);
-            setQuestions((old) => old.filter((q) => q.id !== id));
-            publishRemoval(id);
-          } catch (e) {
-            Alert.alert('Could not delete question', (e as Error).message);
-          }
+  const remove = useCallback(
+    (id: string) => {
+      Alert.alert('Delete question?', 'This will also remove its answers and images.', [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await qa.remove(id);
+              await removeQuestionFromCache(client, id);
+            } catch (e) {
+              Alert.alert('Could not delete question', (e as Error).message);
+            }
+          },
         },
-      },
-    ]);
-  }, []);
+      ]);
+    },
+    [client],
+  );
 
-  const loading = tab === 'questions' ? qLoading : aLoading;
-  const error = tab === 'questions' ? qError : aError;
-  const hasMore = tab === 'questions' ? hasMoreQuestions : hasMoreAnswers;
-  const loadMore = () => (tab === 'questions' ? loadQuestions(false) : loadAnswers(false));
-  const retry = () => (tab === 'questions' ? loadQuestions(true) : loadAnswers(true));
+  const active = tab === 'questions' ? asked : replied;
+  const loading = active.isFetching;
+  const error = active.error?.message;
+  const hasMore = active.hasNextPage;
+  const loadMore = () => void active.fetchNextPage();
+  const retry = () =>
+    void (active.isFetchNextPageError ? active.fetchNextPage() : active.refetch());
 
   return (
     <View style={s.section}>
@@ -170,7 +92,9 @@ export function MyActivity({ userId }: { userId: string }) {
               accessibilityState={{ selected: tab === t }}
             >
               <Text style={[s.tabText, tab === t && s.tabTextActive]}>
-                {t === 'questions' ? `Questions (${questions.length})` : `Answers (${answers.length})`}
+                {t === 'questions'
+                  ? `Questions (${questions.length})`
+                  : `Answers (${answers.length})`}
               </Text>
             </Pressable>
           ))}
@@ -178,8 +102,10 @@ export function MyActivity({ userId }: { userId: string }) {
       </View>
 
       {tab === 'questions' ? (
-        questions.length === 0 && !qLoading ? (
-          <Text style={s.note}>{qError ? `${qError}. Tap Retry below.` : 'No questions yet.'}</Text>
+        questions.length === 0 && !asked.isFetching ? (
+          <Text style={s.note}>
+            {asked.error ? `${asked.error.message}. Tap Retry below.` : 'No questions yet.'}
+          </Text>
         ) : (
           questions.map((q) => (
             <Post
@@ -192,8 +118,10 @@ export function MyActivity({ userId }: { userId: string }) {
             />
           ))
         )
-      ) : answers.length === 0 && !aLoading ? (
-        <Text style={s.note}>{aError ? `${aError}. Tap Retry below.` : 'No answers yet.'}</Text>
+      ) : answers.length === 0 && !replied.isFetching ? (
+        <Text style={s.note}>
+          {replied.error ? `${replied.error.message}. Tap Retry below.` : 'No answers yet.'}
+        </Text>
       ) : (
         answers.map((a) => (
           <Pressable
@@ -210,7 +138,9 @@ export function MyActivity({ userId }: { userId: string }) {
             <Text style={s.answerBody} numberOfLines={5}>
               {a.body}
             </Text>
-            <Text style={s.meta}>{a.votesScore} votes · {ago(a.createdAt)}</Text>
+            <Text style={s.meta}>
+              {a.votesScore} votes · {ago(a.createdAt)}
+            </Text>
           </Pressable>
         ))
       )}
@@ -271,6 +201,11 @@ const styles = (c: Theme) =>
     note: { color: c.dim, textAlign: 'center', padding: 24 },
     retry: { padding: 16, alignItems: 'center' },
     retryText: { color: c.accent, fontSize: 14 },
-    more: { padding: 14, alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line },
+    more: {
+      padding: 14,
+      alignItems: 'center',
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderColor: c.line,
+    },
     moreText: { color: c.dim, fontSize: 14, fontWeight: '600' },
   });

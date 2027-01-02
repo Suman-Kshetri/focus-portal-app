@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { ENDPOINTS } from '@/api/endpoints';
 import { useGoogleAuth } from '@/lib/googleAuth';
+import { queryClient } from '@/lib/tanstack-query/queryClient';
 import {
   activateSession,
   clearTokens,
@@ -35,7 +36,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const googleAuth = useGoogleAuth();
 
   useEffect(() => {
-    setOnSessionExpired(() => setSignedIn(false));
+    setOnSessionExpired(() => {
+      setSignedIn(false);
+      queryClient.clear();
+    });
     // A stored refresh token means signed in, so the app also opens offline
     getRefreshToken()
       .then((token) => {
@@ -49,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const idToken = await googleAuth.signIn();
     if (!idToken) return; // user closed the dialog
     const tokens = await postJson<Tokens>(ENDPOINTS.auth.google, { idToken });
+    queryClient.clear(); // nothing from an earlier account may survive
     const epoch = activateSession();
     const saved = await saveTokens(tokens, epoch);
     if (!saved) throw new SessionChangedError();
@@ -73,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearError = error;
     } finally {
       setSignedIn(false);
+      queryClient.clear();
     }
 
     // Local sign-out is complete; revocation and Google cleanup are best-effort.

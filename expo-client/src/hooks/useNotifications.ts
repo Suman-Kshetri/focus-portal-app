@@ -1,12 +1,13 @@
-import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import { useApi } from '@/api/client';
 import { ENDPOINTS } from '@/api/endpoints';
-import {
-  SessionChangedError,
-  getSessionSnapshot,
-  isSessionCurrent,
-  type SessionSnapshot,
-} from '@/lib/session';
+import { SessionChangedError } from '@/lib/session';
 
 export type NotificationType = 'follow' | 'answer' | 'comment' | 'vote' | 'accepted_answer';
 
@@ -42,169 +43,148 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong';
 }
 
-/* ---- Unread count: one value shared by the bell, the stat card and the list ---- */
+const listKey = ['notifications', 'list'] as const;
+const unreadKey = ['notifications', 'unread'] as const;
 
-let unread = 0;
-let owner: SessionSnapshot | null = null;
-let revision = 0; // bumps on every write, so a slow fetch cannot overwrite a newer value
-const listeners = new Set<() => void>();
+type Pages = InfiniteData<Page, string | null>;
 
-const readUnread = () => (owner !== null && isSessionCurrent(owner) ? unread : 0);
-
-function writeUnread(next: number) {
-  unread = Math.max(0, next);
-  owner = getSessionSnapshot();
-  revision += 1;
-  listeners.forEach((listener) => listener());
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+/* ---- Unread count: one cached value shared by the bell, the stat card and the list ---- */
 
 export function useUnreadCount() {
   const api = useApi();
-  const count = useSyncExternalStore(subscribe, readUnread, readUnread);
-
+  // A failed fetch keeps the last value: the badge is non-critical.
+  const { data, refetch } = useQuery({
+    queryKey: unreadKey,
+    queryFn: async () =>
+      unwrap<{ count: number }>(await api(ENDPOINTS.notifications.unreadCount)).count,
+  });
   const refreshCount = useCallback(async () => {
-    const startedAt = revision;
-    const session = getSessionSnapshot();
-    try {
-      const result = unwrap<{ count: number }>(await api(ENDPOINTS.notifications.unreadCount));
-      if (revision === startedAt && isSessionCurrent(session)) writeUnread(result.count);
-    } catch {
-      // The badge is non-critical: keep the last value and try again on next focus.
-    }
-  }, [api]);
+    await refetch();
+  }, [refetch]);
 
-  return { count, refreshCount };
+  return { count: data ?? 0, refreshCount };
 }
 
 /* ---- Notification list ---- */
 
 export function useNotifications() {
   const api = useApi();
-  const { refreshCount } = useUnreadCount();
-  const [items, setItems] = useState<AppNotification[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const client = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const generation = useRef(0); // invalidates responses that a newer reload replaced
-  const busyMore = useRef(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const fetchPage = useCallback(
-    async (after: string | null) => {
-      const query = `?limit=${PAGE_SIZE}${after ? `&cursor=${after}` : ''}`;
+  const list = useInfiniteQuery({
+    queryKey: listKey,
+    queryFn: async ({ pageParam }) => {
+      const query = `?limit=${PAGE_SIZE}${pageParam ? `&cursor=${pageParam}` : ''}`;
       return unwrap<Page>(await api(`${ENDPOINTS.notifications.list}${query}`));
     },
-    [api],
-  );
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  const { refetch, fetchNextPage, hasNextPage, isFetching } = list;
+
+  // A cursor can repeat a row, so keep one copy of each.
+  const items = useMemo(() => {
+    const all = list.data?.pages.flatMap((page) => page.items) ?? [];
+    return [...new Map(all.map((item) => [item.id, item])).values()];
+  }, [list.data]);
 
   const reload = useCallback(
     async (mode: 'silent' | 'pull' = 'silent') => {
-      const current = ++generation.current;
+      setActionError(null);
       if (mode === 'pull') setRefreshing(true);
-      void refreshCount();
-      try {
-        const page = await fetchPage(null);
-        if (current !== generation.current) return;
-        setItems(page.items);
-        setCursor(page.nextCursor);
-        setError(null);
-      } catch (e) {
-        if (current !== generation.current || e instanceof SessionChangedError) return;
-        setError(messageOf(e));
-      } finally {
-        if (current === generation.current) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      }
+      // Start again from page one instead of refetching every loaded page.
+      client.setQueryData<Pages>(
+        listKey,
+        (old) => old && { pages: old.pages.slice(0, 1), pageParams: old.pageParams.slice(0, 1) },
+      );
+      await Promise.all([refetch(), client.refetchQueries({ queryKey: unreadKey })]);
+      setRefreshing(false);
     },
-    [fetchPage, refreshCount],
+    [client, refetch],
   );
 
   const loadMore = useCallback(async () => {
-    if (!cursor || busyMore.current) return;
-    busyMore.current = true;
-    setLoadingMore(true);
-    const current = generation.current;
-    try {
-      const page = await fetchPage(cursor);
-      if (current !== generation.current) return;
-      setItems((previous) => {
-        const seen = new Set(previous.map((item) => item.id));
-        return [...previous, ...page.items.filter((item) => !seen.has(item.id))];
-      });
-      setCursor(page.nextCursor);
-      setError(null);
-    } catch (e) {
-      if (current === generation.current && !(e instanceof SessionChangedError)) {
-        setError(messageOf(e));
-      }
-    } finally {
-      busyMore.current = false;
-      setLoadingMore(false);
-    }
-  }, [cursor, fetchPage]);
+    if (hasNextPage && !isFetching) await fetchNextPage();
+  }, [hasNextPage, isFetching, fetchNextPage]);
 
-  /** Runs after an optimistic update; reloads the server state if the request fails. */
+  // Edits change only data already cached, so nothing comes back after sign-out.
+  const editItems = useCallback(
+    (edit: (items: AppNotification[]) => AppNotification[]) =>
+      client.setQueryData<Pages>(
+        listKey,
+        (old) => old && { ...old, pages: old.pages.map((p) => ({ ...p, items: edit(p.items) })) },
+      ),
+    [client],
+  );
+  const editUnread = useCallback(
+    (edit: (count: number) => number) =>
+      client.setQueryData<number>(unreadKey, (old) =>
+        old === undefined ? old : Math.max(0, edit(old)),
+      ),
+    [client],
+  );
+
+  /** Applies the change on screen, then sends it. A failure reloads the server state. */
   const commit = useCallback(
-    async (path: string, method: 'PATCH' | 'DELETE') => {
+    async (path: string, method: 'PATCH' | 'DELETE', apply: () => void) => {
+      setActionError(null);
+      // Stop older replies from undoing the change.
+      await client.cancelQueries({
+        queryKey: ['notifications'],
+        predicate: (q) => q.state.data !== undefined,
+      });
+      apply();
       try {
         await api(path, { method });
-        void refreshCount();
       } catch (e) {
-        // DELETE answers 204 with no body; a client that insists on JSON reports that as an error.
-        const status = (e as { status?: number }).status;
-        if (status === 204) return void refreshCount();
         if (e instanceof SessionChangedError) return;
-        await reload();
-        setError(messageOf(e));
+        // DELETE answers 204 with no body; a client that insists on JSON reports that as an error.
+        if ((e as { status?: number }).status !== 204) setActionError(messageOf(e));
       }
+      await client.invalidateQueries({ queryKey: ['notifications'] });
     },
-    [api, refreshCount, reload],
+    [api, client],
   );
 
   const markRead = useCallback(
     (target: AppNotification) => {
       if (target.isRead) return;
-      setItems((previous) =>
-        previous.map((item) => (item.id === target.id ? { ...item, isRead: true } : item)),
-      );
-      writeUnread(readUnread() - 1);
-      void commit(ENDPOINTS.notifications.read(target.id), 'PATCH');
+      void commit(ENDPOINTS.notifications.read(target.id), 'PATCH', () => {
+        editItems((all) => all.map((i) => (i.id === target.id ? { ...i, isRead: true } : i)));
+        editUnread((n) => n - 1);
+      });
     },
-    [commit],
+    [commit, editItems, editUnread],
   );
 
   const markAllRead = useCallback(() => {
-    setItems((previous) => previous.map((item) => ({ ...item, isRead: true })));
-    writeUnread(0);
-    void commit(ENDPOINTS.notifications.readAll, 'PATCH');
-  }, [commit]);
+    void commit(ENDPOINTS.notifications.readAll, 'PATCH', () => {
+      editItems((all) => all.map((i) => ({ ...i, isRead: true })));
+      editUnread(() => 0);
+    });
+  }, [commit, editItems, editUnread]);
 
   const remove = useCallback(
     (target: AppNotification) => {
-      setItems((previous) => previous.filter((item) => item.id !== target.id));
-      if (!target.isRead) writeUnread(readUnread() - 1);
-      void commit(ENDPOINTS.notifications.remove(target.id), 'DELETE');
+      void commit(ENDPOINTS.notifications.remove(target.id), 'DELETE', () => {
+        editItems((all) => all.filter((i) => i.id !== target.id));
+        if (!target.isRead) editUnread((n) => n - 1);
+      });
     },
-    [commit],
+    [commit, editItems, editUnread],
   );
+
+  const failed = list.error && !(list.error instanceof SessionChangedError) ? list.error : null;
 
   return {
     items,
-    hasMore: cursor !== null,
-    loading,
+    hasMore: hasNextPage,
+    loading: list.isPending,
     refreshing,
-    loadingMore,
-    error,
+    loadingMore: list.isFetchingNextPage,
+    error: actionError ?? (failed ? messageOf(failed) : null),
     reload,
     loadMore,
     markRead,

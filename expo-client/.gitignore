@@ -8,7 +8,10 @@ node_modules/
 dist/
 web-build/
 expo-env.d.ts
-
+credentials.json
+credentials/
+*.jks
+*.keystore
 # Native
 .kotlin/
 *.orig.*

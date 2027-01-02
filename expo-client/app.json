@@ -2,12 +2,13 @@
   "expo": {
     "name": "Focus Portal",
     "slug": "focus-portal",
-    "version": "1.0.0",
+    "version": "1.3.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "focusportal",
     "userInterfaceStyle": "automatic",
-
+    "runtimeVersion": { "policy": "fingerprint" },
+    "updates": { "url": "https://u.expo.dev/64556dc3-41c3-4b88-8d50-0e0021223e15" },
     "android": {
       "package": "com.dreamer.focusportal",
       "adaptiveIcon": {
@@ -15,7 +16,8 @@
         "monochromeImage": "./assets/images/monochrome-icon.png",
         "backgroundColor": "#0B0B0F"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"]
     },
     "web": {
       "bundler": "metro",
@@ -28,12 +30,17 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/focus-portal-icon.png",
+          "image": "./assets/images/splash-blank.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#121111"
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "image": "./assets/images/splash-blank.png",
+            "backgroundColor": "#0c0a09"
+          }
         }
       ],
+      "expo-notifications",
       "expo-font",
       "expo-image",
       "expo-status-bar",
